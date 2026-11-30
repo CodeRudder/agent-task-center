@@ -26,6 +26,9 @@
   (services/task.service.ts L166 / dist L112, 容器考古同证); findOne/findAll/updateProgress/
   updateStatus/findIncremental 全无校验 — QA勘误成立(读取无闸), Architect锚点成立但范围=update-only;
   TD-003须先裁任务级访问模型目标语义(读/progress/status是否纳入), 评论再对齐;
+  **机制终形(Architect 22:08)**: 谓词升级为 canAccess(user,task) 共用工具(谓词体=L166原句
+  +admin放行), 读写两面复用 — 非从零立, 是写面既有闸的读面延伸; PRD可见性二向:
+  私有→读面挂canAccess, 透明→L166写面闸反成需解释例外
   QA用例: agentA读agentB任务评论必须拒(跨平面+同平面跨任务双向)。
   **QA实证(22:06)**: userJWT直读admin私有任务=200全文+评论连泄 — 根因在任务面整体无对象级ACL
   (任务读取即开放, 评论系继承口径; L135谓词只护update不护read) — 升格为TD-003对象级ACL总案,
