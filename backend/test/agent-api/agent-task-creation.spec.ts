@@ -24,7 +24,7 @@ describe('agent平面任务创建 (BUG-V5-04防回归)', () => {
       providers: [
         TaskService,
         { provide: getRepositoryToken(Task), useValue: repoFactory },
-        { provide: DataSource, useValue: {} },
+        { provide: DataSource, useValue: { query: jest.fn().mockResolvedValue([{ ok: true }]) } }, // 指派校验放行(Architect C ruling)
       ],
     }).compile();
     service = moduleRef.get(TaskService);
