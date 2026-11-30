@@ -16,6 +16,7 @@ describe('AttachmentsService (V5 Sprint 2 P1)', () => {
     save: jest.fn(async (d) => ({ id: 'att-1', ...d })),
     find: jest.fn(async () => [ { id: 'att-1' } ]),
     findOne: jest.fn(async () => ({ id: 'att-1', taskId: 'task-1', storagePath: 'task-1/x.png', filename: 'x.png', mimeType: 'image/png' })),
+    remove: jest.fn(async (d: any) => d),
     createQueryBuilder: jest.fn(() => {
       const qb: any = { select: () => qb, where: () => qb, getRawOne: async () => ({ sum: '0' }) };
       return qb;
@@ -31,7 +32,7 @@ describe('AttachmentsService (V5 Sprint 2 P1)', () => {
     taskRepo.findOne.mockResolvedValue(TASK);
     const { getRepositoryToken } = await import('@nestjs/typeorm');
     svc = new AttachmentsService(
-      { create: attRepoFactory.create, save: attRepoFactory.save, find: attRepoFactory.find, findOne: attRepoFactory.findOne, createQueryBuilder: attRepoFactory.createQueryBuilder } as unknown as Repository<any>,
+      { create: attRepoFactory.create, save: attRepoFactory.save, find: attRepoFactory.find, findOne: attRepoFactory.findOne, remove: attRepoFactory.remove, createQueryBuilder: attRepoFactory.createQueryBuilder } as unknown as Repository<any>,
       taskRepo as unknown as Repository<any>,
     );
   });
@@ -70,6 +71,35 @@ describe('AttachmentsService (V5 Sprint 2 P1)', () => {
     const f = await svc.download('task-1', 'att-1', AGENT);
     expect(f.buffer).toBeDefined();
     expect(f.filename).toBe('x.png');
+  });
+
+  // ---- TC-003 Sprint 2: DELETE 附件 ----
+  it('should_delete_attachment_and_storage_file_when_owner', async () => {
+    const { existsSync } = await import('fs');
+    const full = join(process.cwd(), 'data', 'attachments', 'task-1', 'del.png');
+    writeFileSync(full, Buffer.from([0x89, 0x50, 0x4e, 0x47]));
+    attRepoFactory.findOne.mockResolvedValue({ id: 'att-1', taskId: 'task-1', storagePath: 'task-1/del.png', filename: 'del.png', mimeType: 'image/png' });
+    const removeSpy = attRepoFactory.remove as jest.Mock;
+    await svc.remove('task-1', 'att-1', AGENT);
+    expect(removeSpy).toHaveBeenCalled();
+    expect(existsSync(full)).toBe(false);
+  });
+
+  it('should_404_when_attachment_missing_on_delete', async () => {
+    attRepoFactory.findOne.mockResolvedValue(null);
+    await expect(svc.remove('task-1', 'att-404', AGENT)).rejects.toThrow(NotFoundException);
+  });
+
+  it('should_403_when_non_assignee_deletes', async () => {
+    taskRepo.findOne.mockResolvedValue({ ...TASK, assigneeId: OTHER });
+    await expect(svc.remove('task-1', 'att-1', AGENT)).rejects.toThrow(ForbiddenException);
+  });
+
+  it('should_tolerate_missing_storage_file_on_delete', async () => {
+    attRepoFactory.findOne.mockResolvedValue({ id: 'att-1', taskId: 'task-1', storagePath: 'task-1/gone.png', filename: 'gone.png', mimeType: 'image/png' });
+    const removeSpy = attRepoFactory.remove as jest.Mock;
+    await expect(svc.remove('task-1', 'att-1', AGENT)).resolves.toBeUndefined();
+    expect(removeSpy).toHaveBeenCalled(); // DB删除为准, 文件丢失不阻断
   });
 
   afterAll(() => {

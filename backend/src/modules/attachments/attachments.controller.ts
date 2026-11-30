@@ -1,16 +1,4 @@
-import {
-  Controller,
-  Get,
-  Param,
-  ParseUUIDPipe,
-  Post,
-  Res,
-  UploadedFile,
-  UseGuards,
-  UseInterceptors,
-  Request,
-  BadRequestException,
-} from '@nestjs/common';
+import {Controller, Delete, Get, Param, ParseUUIDPipe, Post, Res, UploadedFile, UseGuards, UseInterceptors, Request, BadRequestException,  } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Response } from 'express';
 import { Public } from '../../common/decorators/public.decorator';
@@ -56,4 +44,14 @@ export class AttachmentsController {
     res.setHeader('X-Checksum-Sha256', f.checksumSha256);
     res.send(f.buffer);
   }
+  @Delete(':attachmentId')
+  async remove(
+    @Param('taskId', ParseUUIDPipe) taskId: string,
+    @Param('attachmentId', ParseUUIDPipe) attachmentId: string,
+    @Request() req,
+  ) {
+    await this.svc.remove(taskId, attachmentId, req.user.id);
+    return { success: true, message: '附件删除成功' };
+  }
+
 }

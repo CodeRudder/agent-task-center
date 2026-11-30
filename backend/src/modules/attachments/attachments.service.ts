@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { createHash } from 'crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'fs';
 import { join, extname } from 'path';
 import { Repository } from 'typeorm';
 import { Task } from '../task/entities/task.entity';
@@ -110,6 +110,19 @@ export class AttachmentsService {
     const full = join(STORAGE_ROOT, att.storagePath);
     if (!STORAGE_DIR_RE.test(att.storagePath) || !existsSync(full)) throw new NotFoundException('文件已丢失');
     return { filename: att.filename, mime: att.mimeType, checksumSha256: att.checksumSha256, buffer: readFileSync(full) };
+  }
+
+  async remove(taskId: string, attachmentId: string, agentId: string): Promise<void> {
+    await this.assertOwnership(taskId, agentId);
+    const att = await this.repo.findOne({ where: { id: attachmentId, taskId } });
+    if (!att) throw new NotFoundException('附件不存在');
+    await this.repo.remove(att);
+    // 存储清理尽力而为: DB删除为准, 文件丢失不阻断 (TC-003, Sprint 2)
+    try {
+      unlinkSync(join(STORAGE_ROOT, att.storagePath));
+    } catch {
+      // 文件不存在或清理失败均容忍
+    }
   }
 
   async agentUsage(agentId: string): Promise<number> {
