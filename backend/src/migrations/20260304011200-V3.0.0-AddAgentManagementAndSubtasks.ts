@@ -350,7 +350,7 @@ export class AddAgentManagementAndSubtasks1709481600000 implements MigrationInte
         -- 延期统计
         COUNT(*) FILTER (
           WHERE status NOT IN ('done', 'blocked') 
-            AND deadline < NOW()
+            AND due_date < NOW() -- 实体同文: deadline为legacy词汇, 终态列=due_date
         ) as overdue_tasks,
         
         -- 优先级分布
@@ -364,7 +364,7 @@ export class AddAgentManagementAndSubtasks1709481600000 implements MigrationInte
           COUNT(*) FILTER (WHERE status = 'done')::DECIMAL / 
           NULLIF(COUNT(*), 0) * 100, 
           2
-        ) as completion_rate,
+        ) as completion_rate
       FROM tasks
       WHERE deleted_at IS NULL
         AND parent_id IS NULL  -- 只统计根任务
