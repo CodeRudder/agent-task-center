@@ -6,11 +6,13 @@ import { Task } from '../task/entities/task.entity';
 import { Attachment } from './entities/attachment.entity';
 import { AttachmentsController } from './attachments.controller';
 import { AttachmentsService } from './attachments.service';
+import { OrphanSweepService } from './orphan-sweep.service';
+import { AdminAttachmentsController } from './admin-attachments.controller';
 
 @Module({
   imports: [TypeOrmModule.forFeature([Attachment, Task]), AuthModule, AgentsModule], // ApiTokenGuard需要ApiTokenService(auth/guards面的guard在此controller使用)
-  controllers: [AttachmentsController],
-  providers: [AttachmentsService],
+  controllers: [AttachmentsController, AdminAttachmentsController],
+  providers: [AttachmentsService, OrphanSweepService],
   exports: [AttachmentsService],
 })
 export class AttachmentsModule {}

@@ -6,11 +6,11 @@ import { join, extname } from 'path';
 import { Repository } from 'typeorm';
 import { Task } from '../task/entities/task.entity';
 import { Attachment } from './entities/attachment.entity';
+import { STORAGE_DIR_RE, STORAGE_ROOT } from './attachments.constants';
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;        // PRD §5.4.2: 50MB/文件
 const MAX_TASK_BYTES = 200 * 1024 * 1024;       // 200MB/任务
 const MAX_AGENT_BYTES = 5 * 1024 * 1024 * 1024; // 5GB/Agent
-const STORAGE_ROOT = process.env.ATTACHMENT_STORAGE_ROOT || join(process.cwd(), 'data', 'attachments');
 
 // PRD三重校验之魔数表 (扩展名+MIME+文件头)
 const MAGIC: Array<{ ext: string; mime: string; bytes: number[]; offset?: number }> = [
@@ -24,7 +24,6 @@ const MAGIC: Array<{ ext: string; mime: string; bytes: number[]; offset?: number
   { ext: '.md', mime: 'text/markdown', bytes: [] },
 ];
 
-const STORAGE_DIR_RE = /^[\w./-]+$/;
 
 @Injectable()
 export class AttachmentsService {

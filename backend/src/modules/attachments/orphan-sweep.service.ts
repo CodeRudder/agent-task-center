@@ -1,0 +1,155 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { Cron } from '@nestjs/schedule';
+import { InjectRepository } from '@nestjs/typeorm';
+import { existsSync, readdirSync, rmSync, statSync } from 'fs';
+import { join } from 'path';
+import { Repository } from 'typeorm';
+import { Attachment } from './entities/attachment.entity';
+import { STORAGE_DIR_RE, STORAGE_ROOT } from './attachments.constants';
+
+/**
+ * TD-004 附件孤儿清扫 (设计: docs/design/TD-004-orphan-sweep-design.md)
+ *
+ * 孤儿谓词(Architect终裁定稿): 目录taskId的attachments行计数===0
+ * (不滤tasks.deleted_at, 不查tasks侧 — O1/O4行亡文件存=孤儿, O2软删行存=保留,
+ *  O3硬删FK级联行亡=孤儿, 三态全覆盖)
+ *
+ * 安全阀: ①目录mtime年龄≥ORPHAN_MIN_AGE_MINUTES(默认60, 防 in-flight upload 竞态)
+ *         ②ORPHAN_SWEEP_DRYRUN(默认true, 首版只观测)
+ *         ③单轮目录上限ORPHAN_MAX_DIRS_PER_RUN(默认500, 防STORAGE_ROOT误配雪崩)
+ */
+export interface OrphanReport {
+  scannedDirs: number;
+  orphanDirs: string[];
+  orphanFiles: number;
+  orphanBytes: number;
+}
+
+export interface SweepResult extends OrphanReport {
+  dryRun: boolean;
+  removedDirs: string[];
+  failedDirs: string[];
+  capped: boolean;
+}
+
+// 阀值在调用时读取(env可测中调整); cron开关在装饰期读取(静态)
+const minAgeMs = () => Number(process.env.ORPHAN_MIN_AGE_MINUTES || 60) * 60_000;
+const maxDirs = () => Number(process.env.ORPHAN_MAX_DIRS_PER_RUN || 500);
+const dryRunDefault = () => (process.env.ORPHAN_SWEEP_DRYRUN ?? 'true') !== 'false';
+const cronEnabled = () => process.env.ORPHAN_CRON_ENABLED === 'true';
+
+@Injectable()
+export class OrphanSweepService {
+  private readonly logger = new Logger(OrphanSweepService.name);
+
+  constructor(
+    @InjectRepository(Attachment)
+    private readonly repo: Repository<Attachment>,
+  ) {}
+
+  /** 磁盘taskId目录清单(uuid形, 过正则) */
+  private listStorageDirs(): string[] {
+    if (!existsSync(STORAGE_ROOT)) return [];
+    return readdirSync(STORAGE_ROOT).filter(
+      (d) => STORAGE_DIR_RE.test(d) && existsSync(join(STORAGE_ROOT, d)) && statSync(join(STORAGE_ROOT, d)).isDirectory(),
+    );
+  }
+
+  /** 孤儿判定: 附件行计数===0 (终裁谓词, 无tasks侧过滤) */
+  private async orphanIds(dirs: string[]): Promise<Set<string>> {
+    if (dirs.length === 0) return new Set();
+    const orphans = new Set<string>();
+    for (let i = 0; i < dirs.length; i += 200) {
+      const chunk = dirs.slice(i, i + 200);
+      const rows: Array<{ task_id: string; cnt: string }> = await this.repo
+        .createQueryBuilder('a')
+        .select('a.task_id', 'task_id')
+        .addSelect('COUNT(*)', 'cnt')
+        .where('a.task_id IN (:...ids)', { ids: chunk })
+        .groupBy('a.task_id')
+        .getRawMany();
+      const live = new Set(rows.map((r) => r.task_id));
+      for (const d of chunk) if (!live.has(d)) orphans.add(d);
+    }
+    return orphans;
+  }
+
+  private dirStats(orphanDirs: string[]): { files: number; bytes: number } {
+    let files = 0;
+    let bytes = 0;
+    for (const d of orphanDirs) {
+      const full = join(STORAGE_ROOT, d);
+      if (!existsSync(full)) continue;
+      for (const f of readdirSync(full)) {
+        try {
+          const st = statSync(join(full, f));
+          if (st.isFile()) {
+            files += 1;
+            bytes += st.size;
+          }
+        } catch {
+          /* 竞态容忍 */
+        }
+      }
+    }
+    return { files, bytes };
+  }
+
+  async scan(): Promise<OrphanReport> {
+    const dirs = this.listStorageDirs();
+    const orphans = await this.orphanIds(dirs);
+    const orphanDirs = dirs.filter((d) => orphans.has(d));
+    const { files, bytes } = this.dirStats(orphanDirs);
+    return { scannedDirs: dirs.length, orphanDirs, orphanFiles: files, orphanBytes: bytes };
+  }
+
+  async sweep(forceDryRun?: boolean): Promise<SweepResult> {
+    const report = await this.scan();
+    const dryRun = forceDryRun ?? dryRunDefault();
+    const now = Date.now();
+    const minAge = minAgeMs();
+    const cap = maxDirs();
+    const removedDirs: string[] = [];
+    const failedDirs: string[] = [];
+    let capped = false;
+
+    const candidates = report.orphanDirs.filter((d) => {
+      const full = join(STORAGE_ROOT, d);
+      try {
+        return now - statSync(full).mtimeMs >= minAge;
+      } catch {
+        return false;
+      }
+    });
+
+    for (const d of candidates) {
+      if (removedDirs.length >= cap) {
+        capped = true;
+        break;
+      }
+      const full = join(STORAGE_ROOT, d);
+      if (dryRun) {
+        removedDirs.push(d);
+        continue;
+      }
+      try {
+        rmSync(full, { recursive: true, force: true });
+        removedDirs.push(d);
+      } catch (e) {
+        failedDirs.push(d);
+        this.logger.warn(`orphan dir remove failed: ${d} (${(e as Error).message})`);
+      }
+    }
+
+    this.logger.log(
+      `sweep done: scanned=${report.scannedDirs} orphans=${report.orphanDirs.length} removed=${removedDirs.length} dryRun=${dryRun} capped=${capped}`,
+    );
+    return { ...report, dryRun, removedDirs, failedDirs, capped };
+  }
+
+  /** PROD/TEST低峰清扫; dev默认不注册(ORPHAN_CRON_ENABLED显式开启才挂) */
+  @Cron('0 3 * * *', { disabled: !cronEnabled(), name: 'orphan-sweep' })
+  async cronSweep(): Promise<void> {
+    await this.sweep();
+  }
+}
