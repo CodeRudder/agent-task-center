@@ -23,7 +23,10 @@
   creator/assignee关系 — 任意认证用户可读任意任务评论(潜在跨任务信息暴露面)。
   **裁定走向**: 授权缺口非增强项(与guard P1同族), 独立成线挂TD-003双RBAC一并裁;
   授权谓词必须对齐 task.service L135 既有 `creator∨assignee` 语义(admin超驰), 勿新造第二套;
-  QA用例: agentA读agentB任务评论必须拒(跨平面+同平面跨任务双向)
+  QA用例: agentA读agentB任务评论必须拒(跨平面+同平面跨任务双向)。
+  **QA实证(22:06)**: userJWT直读admin私有任务=200全文+评论连泄 — 根因在任务面整体无对象级ACL
+  (任务读取即开放, 评论系继承口径; L135谓词只护update不护read) — 升格为TD-003对象级ACL总案,
+  PRD定'私有任务语义'则升P1安全项立设计单
 - **G4 分页排序稳定性**: GET分页默认序未显式指定时依赖DB天然序(需确认service实现)
 
 ## 3. 建议
