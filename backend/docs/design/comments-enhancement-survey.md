@@ -19,9 +19,11 @@
 - **G1 agent面写链不对称**: agent-api 仅 POST/GET — agent无法编辑/删除自己的评论
   （用户面可）; 若PRD要求agent评论全生命周期, 需补 PUT/DELETE + 作者校验(authorId=agent id)
 - **G2 历史无读面**: histories 只写不读 — 无 GET/:id/histories 端点(前端无入口)
-- **G3 任务访问校验缺位(观察项)**: findByTaskId/POST 未校验请求者与任务的
-  creator/assignee关系 — 任意认证用户可读任意任务评论(潜在跨任务信息暴露面);
-  建议挂TD台账编号, 与任务面权限模型(TD-003双RBAC)一并裁
+- **G3 任务访问校验缺位(观察项→Architect升格安全线 2026-11-30 22:05)**: findByTaskId/POST 未校验请求者与任务的
+  creator/assignee关系 — 任意认证用户可读任意任务评论(潜在跨任务信息暴露面)。
+  **裁定走向**: 授权缺口非增强项(与guard P1同族), 独立成线挂TD-003双RBAC一并裁;
+  授权谓词必须对齐 task.service L135 既有 `creator∨assignee` 语义(admin超驰), 勿新造第二套;
+  QA用例: agentA读agentB任务评论必须拒(跨平面+同平面跨任务双向)
 - **G4 分页排序稳定性**: GET分页默认序未显式指定时依赖DB天然序(需确认service实现)
 
 ## 3. 建议
