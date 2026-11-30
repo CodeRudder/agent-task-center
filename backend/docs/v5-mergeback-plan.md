@@ -9,7 +9,16 @@
 3. `npm run build` + 本机 :3012 冒烟（登录→建Agent→mint→E2E→撤销→401）
 4. 打 tag `v5-sprint1`，推送 main
 
-## 2. PROD Schema 迁移清单（5434，⚠️ 顺序锁定：先迁移后换镜像）
+## 2. PROD Schema 策略（⚡ 17:25审计版，8步增量清单作废）
+
+**审计结论：PROD 库（agent_task_prod@5434）为空库**（容器今日下午重建后未恢复数据，3001 health 200 仅为无DB依赖端点的假象，真实流量一直走 TEST/dev）。故 PROD 发布 = **全量 bootstrap**，非增量迁移：
+
+- Bootstrap SQL: `docs/sql/prod-bootstrap-schema.sql`（实体所需8表全量DDL，漂移列已剔除，creator_id等V5列就位）
+- 执行：空库一次性执行 + `CREATE EXTENSION uuid-ossp`（脚本已含）→ 后续无需任何增量迁移
+- ⚠️ PROD Redis 要求密码：prod 镜像必须注入 `REDIS_PASSWORD`（本分支已支持，旧镜像无此能力 → NOAUTH 死循环，prod 日志已见该错误）
+- dev 库遗留漂移表（attachments/audit_logs/categories/tags/task_assignments/task_tags）无实体映射，不进 bootstrap，留待 dev 清理
+- dev 缺 TEST 已有的 notifications/task_templates/agent_stats 表（迁移只跑过TEST）——:3011 实例的 notification/templates/agent-stats 端点会500，属dev环境债，不拦验收
+
 
 | # | SQL | 可逆性 | 说明 |
 |---|-----|--------|------|
