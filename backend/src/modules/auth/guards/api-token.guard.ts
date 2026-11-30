@@ -60,15 +60,16 @@ export class ApiTokenGuard implements CanActivate {
     // 仅agent_access形短JWT可入agent面(m2m); 用户JWT严格401 (Sprint 2收严)
     try {
       const payload = this.jwtService.verify(token);
-      if (payload?.type !== 'agent_access' || !payload.sub?.startsWith('agent:')) {
-        throw new UnauthorizedException('User tokens are not valid on the agent API');
+      // Architect规范字面: agent_access形 或 sub='agent:<id>'形 即agent面身份
+      if (payload?.type === 'agent_access' || payload?.sub?.startsWith('agent:')) {
+        request.user = {
+          id: payload.sub.startsWith('agent:') ? payload.sub.slice('agent:'.length) : payload.sub,
+          name: payload.agentName,
+          role: payload.role,
+        };
+        return true;
       }
-      request.user = {
-        id: payload.sub.slice('agent:'.length),
-        name: payload.agentName,
-        role: payload.role,
-      };
-      return true;
+      throw new UnauthorizedException('Agent plane requires agent token');
     } catch (err) {
       if (err instanceof UnauthorizedException) throw err;
       throw new UnauthorizedException('Invalid JWT token');

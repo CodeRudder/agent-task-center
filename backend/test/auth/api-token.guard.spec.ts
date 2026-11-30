@@ -126,13 +126,14 @@ describe('ApiTokenGuard (V5 Sprint 1 - ADR-002)', () => {
       expect(ctx.request.user.id).toBe('uuid-9');
     });
 
-    it('should_reject_agent_shaped_jwt_missing_type_field', async () => {
+    it('should_pass_agent_shaped_jwt_even_without_type_field', async () => {
+      // 规范字面OR语义: sub='agent:<id>'形即可入面(type可选)
       jest
         .spyOn(jwtService, 'verify')
         .mockReturnValue({ sub: 'agent:uuid-9', agentName: 'J', role: 'worker_agent' });
-
       const ctx = createCtx('Bearer some.jwt.token');
-      await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException);
+      await expect(guard.canActivate(ctx)).resolves.toBe(true);
+      expect(ctx.request.user).toEqual({ id: 'uuid-9', name: 'J', role: 'worker_agent' });
     });
 
     it('should_reject_invalid_jwt_token', async () => {
