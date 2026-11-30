@@ -86,6 +86,17 @@ describe('OrphanSweepService (TD-004, D1)', () => {
     expect(existsSync(join(ROOT, ORPH))).toBe(true); // 只报不删
   });
 
+  it('should_treat_non_uuid_foreign_dir_as_orphan_without_500', async () => {
+    // QA P2回归: 非UUID目录名不入IN查询(uuid cast), 直接判孤儿可清扫
+    const foreign = seed('not-a-uuid');
+    utimesSync(foreign, new Date(Date.now() - 2 * 60 * 60 * 1000), new Date(Date.now() - 2 * 60 * 60 * 1000));
+    const r = await svc.sweep();
+    expect(r.orphanDirs).toContain('not-a-uuid');
+    expect(r.removedDirs).toContain('not-a-uuid');
+    expect(existsSync(foreign)).toBe(false);
+    process.env.ORPHAN_MAX_DIRS_PER_RUN = '500';
+  });
+
   it('should_abort_with_zero_deletion_when_candidates_exceed_cap', async () => {
     // QA用例6: 候选超限=整轮中止零删除+告警(防误配先删500再熔断的雪崩)
     process.env.ORPHAN_MAX_DIRS_PER_RUN = '2';

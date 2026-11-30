@@ -5,7 +5,10 @@ import { existsSync, readdirSync, rmSync, statSync } from 'fs';
 import { join } from 'path';
 import { Repository } from 'typeorm';
 import { Attachment } from './entities/attachment.entity';
-import { STORAGE_DIR_RE, STORAGE_ROOT } from './attachments.constants';
+import { STORAGE_ROOT } from './attachments.constants';
+
+/** sweeper专用uuid字面校验(QA P2: 共享STORAGE_DIR_RE含./-过宽, 非uuid名直入IN查询会打崩cast) */
+const TASK_ID_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * TD-004 附件孤儿清扫 (设计: docs/design/TD-004-orphan-sweep-design.md)
@@ -47,12 +50,20 @@ export class OrphanSweepService {
     private readonly repo: Repository<Attachment>,
   ) {}
 
-  /** 磁盘taskId目录清单(uuid形, 过正则) */
-  private listStorageDirs(): string[] {
-    if (!existsSync(STORAGE_ROOT)) return [];
-    return readdirSync(STORAGE_ROOT).filter(
-      (d) => STORAGE_DIR_RE.test(d) && existsSync(join(STORAGE_ROOT, d)) && statSync(join(STORAGE_ROOT, d)).isDirectory(),
-    );
+  /** 磁盘目录清单: uuid形目录 + 外来目录(O5兜底: 无行可查, 直接判孤儿, 不入IN查询) */
+  private listStorageDirs(): { uuidDirs: string[]; foreignDirs: string[] } {
+    if (!existsSync(STORAGE_ROOT)) return { uuidDirs: [], foreignDirs: [] };
+    const out = { uuidDirs: [] as string[], foreignDirs: [] as string[] };
+    for (const d of readdirSync(STORAGE_ROOT)) {
+      const full = join(STORAGE_ROOT, d);
+      try {
+        if (!statSync(full).isDirectory()) continue;
+      } catch {
+        continue;
+      }
+      (TASK_ID_UUID_RE.test(d) ? out.uuidDirs : out.foreignDirs).push(d);
+    }
+    return out;
   }
 
   /** 孤儿判定: 附件行计数===0 (终裁谓词, 无tasks侧过滤) */
@@ -96,11 +107,15 @@ export class OrphanSweepService {
   }
 
   async scan(): Promise<OrphanReport> {
-    const dirs = this.listStorageDirs();
-    const orphans = await this.orphanIds(dirs);
-    const orphanDirs = dirs.filter((d) => orphans.has(d));
+    const { uuidDirs, foreignDirs } = this.listStorageDirs();
+    if (foreignDirs.length > 0) {
+      this.logger.warn(`foreign (non-uuid) dirs in storage root, treated as orphans: ${foreignDirs.join(',')}`);
+    }
+    const orphans = await this.orphanIds(uuidDirs);
+    for (const f of foreignDirs) orphans.add(f);
+    const orphanDirs = [...uuidDirs, ...foreignDirs].filter((d) => orphans.has(d));
     const { files, bytes } = this.dirStats(orphanDirs);
-    return { scannedDirs: dirs.length, orphanDirs, orphanFiles: files, orphanBytes: bytes };
+    return { scannedDirs: uuidDirs.length + foreignDirs.length, orphanDirs, orphanFiles: files, orphanBytes: bytes };
   }
 
   async sweep(forceDryRun?: boolean): Promise<SweepResult> {
