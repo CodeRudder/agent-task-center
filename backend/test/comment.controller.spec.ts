@@ -16,6 +16,7 @@ describe('CommentController (V5.7 theirs surface)', () => {
     remove: jest.fn().mockResolvedValue(undefined),
   };
   const req = { user: { id: 'user-uuid-1' } } as any;
+  const adminReq = { user: { id: 'user-uuid-1', role: 'admin' } } as any; // T2: read-gate bypass fixture
 
   beforeAll(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -33,13 +34,20 @@ describe('CommentController (V5.7 theirs surface)', () => {
   });
 
   it('should_delegate_findbytaskid_with_parsed_pagination_when_querying_task_comments', async () => {
-    await controller.findByTaskId('task-uuid-1', '3', '50');
-    expect(svc.findByTaskId).toHaveBeenCalledWith('task-uuid-1', 3, 50);
+    // T2: 4th arg = req (admin role bypasses the read gate, service call unchanged)
+    await controller.findByTaskId('task-uuid-1', '3', '50', adminReq);
+    expect(svc.findByTaskId).toHaveBeenCalledWith('task-uuid-1', 3, 50, {
+      id: adminReq.user.id,
+      role: adminReq.user.role,
+    });
   });
 
   it('should_default_pagination_when_not_specified', async () => {
-    await controller.findByTaskId('task-uuid-1');
-    expect(svc.findByTaskId).toHaveBeenCalledWith('task-uuid-1', 1, 20);
+    await controller.findByTaskId('task-uuid-1', undefined, undefined, adminReq);
+    expect(svc.findByTaskId).toHaveBeenCalledWith('task-uuid-1', 1, 20, {
+      id: adminReq.user.id,
+      role: adminReq.user.role,
+    });
   });
 
   it('should_delegate_update_with_owner_userid_when_editing', async () => {

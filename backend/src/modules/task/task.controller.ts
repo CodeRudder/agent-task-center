@@ -66,6 +66,7 @@ export class TaskController {
     @Query("page") page?: number,
     @Query("pageSize") pageSize?: number,
     @Query("since") since?: string,
+    @Request() req?: any,
   ): Promise<{ items: Task[]; total: number }> {
     return this.taskService.findAll({
       status,
@@ -74,6 +75,7 @@ export class TaskController {
       page: page ? Number(page) : 1,
       pageSize: pageSize ? Number(pageSize) : 10,
       since,
+      subject: { id: req?.user?.id, role: req?.user?.role }, // TD-003/T2: 列表过滤
     });
   }
 
@@ -94,6 +96,7 @@ export class TaskController {
     @Query('assigneeId') assigneeId?: string,
     @Query('sortBy') sortBy?: string,
     @Query('sortOrder') sortOrder?: 'ASC' | 'DESC',
+    @Request() req?: any,
   ): Promise<{ data: Task[]; hasMore: boolean; nextCursor: string | null }> {
     return this.taskService.findIncremental({
       since,
@@ -103,6 +106,7 @@ export class TaskController {
       assigneeId,
       sortBy: sortBy || 'updatedAt',
       sortOrder: sortOrder || 'DESC',
+      subject: { id: req?.user?.id, role: req?.user?.role }, // TD-003/T2: 列表过滤
     });
   }
 
@@ -110,8 +114,10 @@ export class TaskController {
   @ApiOperation({ summary: "Get task by ID" })
   async findOne(
     @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+    @Request() req: any,
   ): Promise<Task> {
-    return this.taskService.findOne(id);
+    // TD-003/T2: 单条读挂闸 — 非参与404-for-both（防枚举）
+    return this.taskService.findOne(id, { id: req.user.id, role: req.user.role });
   }
 
   @Put(":id")
@@ -165,11 +171,13 @@ export class TaskController {
   async getStatusHistories(
     @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
     @Query() query: GetStatusHistoriesQuery,
+    @Request() req: any,
   ): Promise<StatusHistoriesResponse> {
     return this.taskService.getStatusHistories(
       id,
       query.page || 1,
       query.limit || 20,
+      { id: req?.user?.id, role: req?.user?.role }, // TD-003/T2: 子资源读挂闸
     );
   }
 
@@ -181,11 +189,13 @@ export class TaskController {
     @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
     @Query("page") page?: number,
     @Query("pageSize") pageSize?: number,
+    @Request() req?: any,
   ): Promise<{ total: number; page: number; pageSize: number; comments: any[] }> {
     return this.commentService.findByTaskId(
       id,
       page ? Number(page) : 1,
       pageSize ? Number(pageSize) : 20,
+      { id: req?.user?.id, role: req?.user?.role }, // TD-003/T2: 子资源读挂闸
     );
   }
 
@@ -197,12 +207,14 @@ export class TaskController {
     @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
     @Query("page") page?: number,
     @Query("limit") limit?: number,
+    @Request() req?: any,
   ): Promise<any> {
     // 返回状态历史作为任务历史
     return this.taskService.getStatusHistories(
       id,
       page || 1,
       limit || 20,
+      { id: req?.user?.id, role: req?.user?.role }, // TD-003/T2: 子资源读挂闸
     );
   }
 
@@ -210,8 +222,10 @@ export class TaskController {
   @ApiOperation({ summary: "Delete task" })
   async remove(
     @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+    @Request() req: any,
   ): Promise<void> {
-    return this.taskService.remove(id);
+    // TD-003/T2: remove 写闸（原fail-open越权）— 404-for-both 防枚举
+    return this.taskService.remove(id, { id: req.user.id, role: req.user.role });
   }
 
   @Post(':id/comments')

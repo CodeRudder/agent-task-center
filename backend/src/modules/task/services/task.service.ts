@@ -70,6 +70,7 @@ export class TaskService {
     page?: number;
     pageSize?: number;
     since?: string; // Phase 1: 增量查询 - 只返回指定时间后更新的任务
+    subject?: TaskAccessSubject; // TD-003/T2: 列表过滤身份（agent面不传）
   }): Promise<{ items: Task[]; total: number }> {
     const { status, assigneeId, search, page = 1, pageSize = 10, since } = options;
 
@@ -77,6 +78,14 @@ export class TaskService {
       .createQueryBuilder("task")
       .leftJoinAndSelect("task.assignee", "assignee")
       .where("task.deletedAt IS NULL");
+
+    // TD-003/T2: 列表过滤式 — 非admin只回参与行（creator∨assignee）
+    if (options.subject && options.subject.role !== "admin") {
+      queryBuilder.andWhere(
+        "(task.creatorId = :subjectId OR task.assigneeId = :subjectId)",
+        { subjectId: options.subject.id },
+      );
+    }
 
     if (status) {
       queryBuilder.andWhere("task.status = :status", { status });
@@ -113,13 +122,44 @@ export class TaskService {
     return { items, total };
   }
 
-  async findOne(id: string): Promise<Task> {
+  /**
+   * TD-003/T2: 404-for-both 访问断言 — 非参与与不存在同响应（防枚举）。
+   * 写面 remove 与子资源读路由复用。
+   */
+  private async assertTaskAccess(
+    taskId: string,
+    subject: TaskAccessSubject,
+  ): Promise<void> {
+    const task = await this.taskRepository.findOne({ where: { id: taskId } });
+    if (
+      !task ||
+      !canAccessTask(subject, {
+        creatorId: task.creatorId,
+        assigneeId: task.assigneeId,
+      })
+    ) {
+      throw new NotFoundException("Task not found");
+    }
+  }
+
+  async findOne(id: string, subject?: TaskAccessSubject): Promise<Task> {
     const task = await this.taskRepository.findOne({
       where: { id },
       relations: ["assignee", "statusHistories", "dependencies"],
     });
 
     if (!task) {
+      throw new NotFoundException("Task not found");
+    }
+
+    // TD-003/T2: 单条读挂闸 — 非参与与不存在同404（防枚举）; agent面不传subject, 行为不变
+    if (
+      subject &&
+      !canAccessTask(subject, {
+        creatorId: task.creatorId,
+        assigneeId: task.assigneeId,
+      })
+    ) {
       throw new NotFoundException("Task not found");
     }
 
@@ -292,13 +332,18 @@ export class TaskService {
     taskId: string,
     page: number = 1,
     limit: number = 20,
+    subject?: TaskAccessSubject, // TD-003/T2: 子资源读挂闸
   ) {
+    if (subject) {
+      await this.assertTaskAccess(taskId, subject);
+    }
     const [items, total] = await this.statusHistoryRepository.findAndCount({
       where: { taskId },
       order: { changedAt: "DESC" },
       skip: (page - 1) * limit,
       take: limit,
-      relations: ["changer"],
+      // relations: ["changer"] removed - entity has no such relation (born-dead 500,
+      // third latent route; changer identity available via changedBy/changerName columns)
     });
 
     return {
@@ -331,6 +376,7 @@ export class TaskService {
     assigneeId?: string; // 负责人过滤
     sortBy?: string; // 排序字段
     sortOrder?: 'ASC' | 'DESC'; // 排序方向
+    subject?: TaskAccessSubject; // TD-003/T2: 列表过滤身份（agent面不传）
   }): Promise<{
     data: Task[];
     hasMore: boolean;
@@ -350,6 +396,14 @@ export class TaskService {
       .createQueryBuilder('task')
       .leftJoinAndSelect('task.assignee', 'assignee')
       .where('task.deletedAt IS NULL');
+
+    // TD-003/T2: 列表过滤式 — 非admin只回参与行（creator∨assignee）
+    if (options.subject && options.subject.role !== 'admin') {
+      queryBuilder.andWhere(
+        '(task.creatorId = :subjectId OR task.assigneeId = :subjectId)',
+        { subjectId: options.subject.id },
+      );
+    }
 
     // 增量查询：只返回指定时间后更新的任务
     if (since) {
@@ -392,8 +446,14 @@ export class TaskService {
       nextCursor,
     };
   }
-  async remove(id: string): Promise<void> {
-    const task = await this.findOne(id);
+  async remove(id: string, subject?: TaskAccessSubject): Promise<void> {
+    // TD-003/T2: remove 写闸（原fail-open越权, a8358707钉证）— 404-for-both 防枚举
+    if (subject) {
+      await this.assertTaskAccess(id, subject);
+    } else {
+      // agent面/内部调用不传subject: 保持原存在性检查
+      await this.findOne(id);
+    }
     await this.taskRepository.softDelete(id);
   }
 }

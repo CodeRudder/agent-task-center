@@ -39,11 +39,13 @@ export class CommentController {
     @Param('taskId') taskId: string,
     @Query('page') page: string = '1',
     @Query('pageSize') pageSize: string = '20',
+    @Request() req: any,
   ) {
     return await this.commentService.findByTaskId(
       taskId,
       parseInt(page, 10),
       parseInt(pageSize, 10),
+      { id: req.user.id, role: req.user.role }, // TD-003/T2: 评论读挂闸
     );
   }
 

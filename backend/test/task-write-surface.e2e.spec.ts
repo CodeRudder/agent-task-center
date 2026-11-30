@@ -110,10 +110,10 @@ describe('Task Write-Surface E2E (controller-binding lock)', () => {
       await createTask(`ws-st-assignee-${runId}`, true),
       await createTask(`ws-st-admin-${runId}`, true),
     ];
-    delTaskIds = [
-      await createTask(`ws-del-creator-${runId}`),
-      await createTask(`ws-del-assignee-${runId}`),
-      await createTask(`ws-del-admin-${runId}`),
+    delTaskIds = [ // assigneeId attached: assignee must pass the T2 remove() gate
+      await createTask(`ws-del-creator-${runId}`, true),
+      await createTask(`ws-del-assignee-${runId}`, true),
+      await createTask(`ws-del-admin-${runId}`, true),
     ];
   });
 
@@ -289,14 +289,15 @@ describe('Task Write-Surface E2E (controller-binding lock)', () => {
         .expect(200);
       expect(res.body.success).toBe(true);
     });
-    it.skip('non-participant -> 403 [TODO(T2): activate when remove() is gated (TD-003/T2)]', async () => {
-      // Today remove() is fail-open (zero gate): non-participant deletes succeed.
-      // Activate this case together with the T2 write-gate collection.
+    it('non-participant -> 404 [activated with TD-003/T2 remove() write gate]', async () => {
+      // T2 landed: remove() gated 404-for-both (anti-enumeration); was fail-open
+      // since a8358707 (v1.0). Flipped from it.skip together with QA matrix #11.
       const res = await request(app.getHttpServer())
         .delete(`/api/v1/tasks/${mainTaskId}`)
         .set(as(outsiderToken))
-        .expect(403);
+        .expect(404);
       expect(res.body.data).toBeUndefined();
+      expect(res.body.message).toBe('Task not found');
     });
   });
 });

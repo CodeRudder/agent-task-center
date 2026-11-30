@@ -126,7 +126,27 @@ export class CommentService {
   }
 
   // 查询评论列表
-  async findByTaskId(taskId: string, page: number = 1, pageSize: number = 20) {
+  async findByTaskId(
+    taskId: string,
+    page: number = 1,
+    pageSize: number = 20,
+    subject?: TaskAccessSubject, // TD-003/T2: 评论读挂闸（防子资源连泄）
+  ) {
+    if (subject) {
+      // 404-for-both: 非参与与不存在同响应（防枚举）
+      const task = await this.dataSource
+        .getRepository(Task)
+        .findOne({ where: { id: taskId } });
+      if (
+        !task ||
+        !canAccessTask(subject, {
+          creatorId: task.creatorId,
+          assigneeId: task.assigneeId,
+        })
+      ) {
+        throw new NotFoundException('Task not found');
+      }
+    }
     const skip = (page - 1) * pageSize;
 
     const [comments, total] = await this.commentRepository.findAndCount({
