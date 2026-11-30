@@ -381,7 +381,6 @@ export class AddAgentManagementAndSubtasks1709481600000 implements MigrationInte
     await queryRunner.query(`
       -- agents表注释
       COMMENT ON COLUMN agents.description IS 'Agent描述（能力说明）';
-      COMMENT ON COLUMN agents.api_token IS 'API认证Token（长期有效）';
       COMMENT ON COLUMN agents.metadata IS '扩展元数据（动态属性）';
       
       -- agent_stats表注释
