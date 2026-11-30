@@ -1,18 +1,56 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication } from '@nestjs/common';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 
+/**
+ * Bootstrap-aligned integration tests (v1.1.4 pool, lesson #14 fix).
+ *
+ * Test app now mirrors main.ts bootstrap: global prefix + ValidationPipe.
+ * DB is pointed at the TEST database (5433/agent_task_test) so this spec
+ * never writes to the dev database. Register uses a random suffix email
+ * to stay idempotent across repeated runs.
+ */
 describe('Integration Tests', () => {
   let app: INestApplication;
+  let token: string;
+  const runId = Date.now();
+  const testEmail = `itest_${runId}@sprint.local`;
+  const testPassword = 'Test123!@#';
 
   beforeAll(async () => {
+    process.env.DB_PORT = '5433';
+    process.env.DB_DATABASE = 'agent_task_test';
+
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
 
     app = moduleFixture.createNestApplication();
+    app.setGlobalPrefix('api/v1'); // mirror main.ts bootstrap (lesson #14)
+    app.useGlobalPipes(
+      new ValidationPipe({
+        whitelist: true,
+        forbidNonWhitelisted: true,
+        transform: true,
+        transformOptions: {
+          enableImplicitConversion: true,
+        },
+      }),
+    );
     await app.init();
+
+    // Register + login once; JWT reused by authenticated cases below.
+    await request(app.getHttpServer())
+      .post('/api/v1/auth/register')
+      .send({ email: testEmail, password: testPassword, name: 'Integration Tester' })
+      .expect(201);
+    const login = await request(app.getHttpServer())
+      .post('/api/v1/auth/login')
+      .send({ email: testEmail, password: testPassword })
+      .expect(201);
+    token = login.body.data.accessToken; // global response wrapper: {success,statusCode,message,data}
+    expect(token).toBeDefined();
   });
 
   afterAll(async () => {
@@ -22,7 +60,7 @@ describe('Integration Tests', () => {
   describe('Health Check', () => {
     it('/ (GET) - should return health status', () => {
       return request(app.getHttpServer())
-        .get('/api/v1/health') // spec路径债修正(Architect aa3ba88复验): app全局前缀api/v1
+        .get('/api/v1/health')
         .expect(200)
         .expect((res) => {
           expect(res.body).toBeDefined();
@@ -32,44 +70,55 @@ describe('Integration Tests', () => {
 
   describe('Auth Endpoints', () => {
     it('/auth/register (POST) - should register new user', () => {
+      const email = `itest_${runId}_dup@sprint.local`;
       return request(app.getHttpServer())
         .post('/api/v1/auth/register')
-        .send({
-          username: 'testuser',
-          email: 'test@example.com',
-          password: 'Test123!@#',
-        })
+        .send({ email, password: testPassword, name: 'Integration Tester' })
         .expect(201);
     });
 
     it('/auth/login (POST) - should login user', () => {
       return request(app.getHttpServer())
         .post('/api/v1/auth/login')
-        .send({
-          username: 'testuser',
-          password: 'Test123!@#',
-        })
+        .send({ email: testEmail, password: testPassword })
         .expect(201);
     });
   });
 
   describe('Task Endpoints', () => {
+    let createdTaskId: string;
+
     it('/tasks (GET) - should return tasks list', () => {
       return request(app.getHttpServer())
         .get('/api/v1/tasks')
+        .set('Authorization', `Bearer ${token}`)
         .expect(200);
     });
 
-    it('/tasks (POST) - should create task', () => {
-      return request(app.getHttpServer())
+    it('/tasks (POST) - should create task', async () => {
+      const res = await request(app.getHttpServer())
         .post('/api/v1/tasks')
+        .set('Authorization', `Bearer ${token}`)
         .send({
           title: 'New Task',
           description: 'Task description',
-          status: 'pending',
+          status: 'todo', // TaskStatus enum truth (was stale 'pending')
           priority: 'medium',
         })
         .expect(201);
+      createdTaskId = res.body?.data?.id ?? res.body?.id; // wrapper-aware
+      expect(createdTaskId).toBeDefined();
+    });
+
+    it('/tasks/:id (DELETE) - creator should clean up own task', async () => {
+      if (!createdTaskId) return; // guard: only runs when create succeeded
+      await request(app.getHttpServer())
+        .delete(`/api/v1/tasks/${createdTaskId}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200) // wrapper interceptor normalizes void -> 200 {success:true}
+        .expect((res) => {
+          expect(res.body?.success).toBe(true);
+        });
     });
   });
 });
