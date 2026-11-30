@@ -9,9 +9,7 @@ import {
   Query,
   UseGuards,
   Request,
-  ParseUUIDPipe,
-
-} from '@nestjs/common';
+  ParseUUIDPipe, ForbiddenException } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { ApiTokenGuard } from '../auth/guards/api-token.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
@@ -87,13 +85,7 @@ export class AgentTasksController {
     
     // 验证任务所有权：只能查看自己的任务
     if (task.assigneeId !== req.user.id) {
-      return {
-        success: false,
-        error: {
-          code: 'FORBIDDEN',
-          message: '只能查看分配给自己的任务',
-        },
-      };
+      throw new ForbiddenException('只能查看分配给自己的任务');
     }
 
     return {
@@ -116,13 +108,7 @@ export class AgentTasksController {
     // 先验证任务所有权
     const task = await this.taskService.findOne(id);
     if (task.assigneeId !== req.user.id) {
-      return {
-        success: false,
-        error: {
-          code: 'FORBIDDEN',
-          message: '只能更新分配给自己的任务',
-        },
-      };
+      throw new ForbiddenException('只能更新分配给自己的任务');
     }
 
     const updatedTask = await this.taskService.updateProgress(id, updateProgressDto);
@@ -147,13 +133,7 @@ export class AgentTasksController {
     // 验证任务所有权
     const task = await this.taskService.findOne(id);
     if (task.assigneeId !== req.user.id) {
-      return {
-        success: false,
-        error: {
-          code: 'FORBIDDEN',
-          message: '只能开始分配给自己的任务',
-        },
-      };
+      throw new ForbiddenException('只能开始分配给自己的任务');
     }
 
     // 更新状态为 IN_PROGRESS
@@ -182,13 +162,7 @@ export class AgentTasksController {
     // 验证任务所有权
     const task = await this.taskService.findOne(id);
     if (task.assigneeId !== req.user.id) {
-      return {
-        success: false,
-        error: {
-          code: 'FORBIDDEN',
-          message: '只能完成分配给自己的任务',
-        },
-      };
+      throw new ForbiddenException('只能完成分配给自己的任务');
     }
 
     // 更新状态为 DONE，进度为 100%

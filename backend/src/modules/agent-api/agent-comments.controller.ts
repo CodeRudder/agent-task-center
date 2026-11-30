@@ -8,9 +8,7 @@ import {
   Query,
   UseGuards,
   Request,
-  ParseUUIDPipe,
-
-} from '@nestjs/common';
+  ParseUUIDPipe, ForbiddenException } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { ApiTokenGuard } from '../auth/guards/api-token.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
@@ -47,13 +45,7 @@ export class AgentCommentsController {
     // 验证任务所有权：只能对自己的任务添加评论
     const task = await this.taskService.findOne(taskId);
     if (task.assigneeId !== req.user.id) {
-      return {
-        success: false,
-        error: {
-          code: 'FORBIDDEN',
-          message: '只能对自己的任务添加评论',
-        },
-      };
+      throw new ForbiddenException('只能对自己的任务添加评论');
     }
 
     const comment = await this.commentService.create(
@@ -85,13 +77,7 @@ export class AgentCommentsController {
     // 验证任务所有权
     const task = await this.taskService.findOne(taskId);
     if (task.assigneeId !== req.user.id) {
-      return {
-        success: false,
-        error: {
-          code: 'FORBIDDEN',
-          message: '只能查看自己任务的评论',
-        },
-      };
+      throw new ForbiddenException('只能查看自己任务的评论');
     }
 
     const result = await this.commentService.findByTask(taskId, query);
