@@ -104,7 +104,7 @@ export class AgentsController {
         keyId: generated.keyId,
         expiresAt: generated.expiresAt ? generated.expiresAt.toISOString() : null,
       },
-      message: 'API Token generated successfully (plaintext shown only once)',
+      message: 'API Token generated successfully (plaintext shown only once, default expiry 365d)',
       timestamp: new Date().toISOString(),
     };
   }
@@ -145,7 +145,7 @@ export class AgentsController {
         keyId: generated.keyId,
         expiresAt: generated.expiresAt ? generated.expiresAt.toISOString() : null,
       },
-      message: 'API Token regenerated successfully (plaintext shown only once)',
+      message: 'API Token regenerated successfully (plaintext shown only once, default expiry 365d)',
       timestamp: new Date().toISOString(),
     };
   }

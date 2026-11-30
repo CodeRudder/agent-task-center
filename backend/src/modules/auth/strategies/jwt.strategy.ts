@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
@@ -18,6 +18,12 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: any) {
+    // V5 (Architect Review P2): agent_access短JWT仅限Agent API平面（经ApiTokenGuard），
+    // 用户平面（全局JWT守卫路径）直接拒绝，杜绝跨平面凭证误用
+    if (payload?.type === 'agent_access') {
+      throw new ForbiddenException('agent_access JWT is only valid on the agent API');
+    }
+
     const user = await this.authService.findById(payload.sub);
 
     if (!user) {

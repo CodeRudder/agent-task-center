@@ -329,4 +329,23 @@ describe('ApiTokenService (V5 Sprint 1 - ADR-002)', () => {
       expect(mockRepo.update).toHaveBeenCalledWith('agent-uuid-1', expect.anything());
     });
   });
+
+  describe('generate防御性evict (Architect Review P3)', () => {
+    it('should_evict_old_hash_cache_when_generate_overwrites_existing_token', async () => {
+      const oldHash = sha256('at_prevhash_'.concat('o'.repeat(43)));
+      const agent = { ...mockAgent, apiTokenHash: oldHash, tokenKeyId: 'prevhash0' };
+      mockRepo.findOne.mockResolvedValue(agent);
+
+      const result = await service.generateApiToken('agent-uuid-1');
+
+      expect(mockRedis.del).toHaveBeenCalledWith(`v5:agent_token:${oldHash}`);
+      expect(agent.apiTokenHash).toBe(sha256(result.token));
+    });
+
+    it('should_skip_evict_when_no_previous_token', async () => {
+      mockRepo.findOne.mockResolvedValue({ ...mockAgent, apiTokenHash: null });
+      await service.generateApiToken('agent-uuid-1');
+      expect(mockRedis.del).not.toHaveBeenCalled();
+    });
+  });
 });

@@ -66,6 +66,9 @@ export class ApiTokenService {
     const secret = randomBytes(32).toString('base64url');
     const token = `${TOKEN_PREFIX}${keyId}_${secret}`;
 
+    // 防御性清理：直调generate覆盖旧hash时，同步DEL旧缓存（Architect Review P3）
+    await this.evictTokenCache(agent.apiTokenHash);
+
     agent.apiTokenHash = sha256Hex(token);
     agent.tokenKeyId = keyId;
     agent.apiTokenExpiresAt =
