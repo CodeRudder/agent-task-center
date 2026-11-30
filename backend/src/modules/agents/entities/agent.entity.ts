@@ -93,6 +93,6 @@ export class Agent {
   @OneToMany(() => AgentStats, (stats) => stats.agent)
   statistics: AgentStats[];
 
-  @DeleteDateColumn()
+  @DeleteDateColumn({ name: 'deleted_at' }) // 实体↔DB同文(L1 P0: DB snake, 缺name映射TypeORM默认camel)
   deletedAt: Date;
 }
