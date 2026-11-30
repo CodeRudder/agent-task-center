@@ -37,9 +37,12 @@ describe('TaskService', () => {
 
   const mockDataSource = {
     transaction: jest.fn(),
+    query: jest.fn(),
   };
 
   beforeEach(async () => {
+    // 指派校验默认放行 (个案用例自行覆盖 mockDataSource.query)
+    mockDataSource.query.mockResolvedValue([{ ok: true }]);
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TaskService,
@@ -82,7 +85,55 @@ describe('TaskService', () => {
     });
   });
 
-  describe('findAll', () => {
+  describe('assignee integrity (Architect C ruling: agents XOR users)', () => {
+    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    it('should_400_when_assignee_missing_in_both_agents_and_users', async () => {
+      mockDataSource.query.mockResolvedValue([{ ok: false }]);
+      await expect(
+        service.create({ title: 'x' } as any, '11111111-1111-4111-8111-111111111111'),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockDataSource.query).toHaveBeenCalledWith(
+        expect.stringContaining('FROM agents'),
+        ['11111111-1111-4111-8111-111111111111'],
+      );
+    });
+
+    it('should_pass_when_assignee_is_agent', async () => {
+      mockDataSource.query.mockResolvedValue([{ ok: true }]);
+      mockTaskRepository.create.mockReturnValue({ id: 't1' });
+      mockTaskRepository.save.mockResolvedValue({ id: 't1' });
+      await expect(
+        service.create({ title: 'x', assigneeId: 'a0000000-0000-4000-8000-000000000001' } as any, 'a0000000-0000-4000-8000-000000000001'),
+      ).resolves.toBeTruthy();
+    });
+
+    it('should_pass_when_assignee_is_user', async () => {
+      mockDataSource.query.mockResolvedValue([{ ok: true }]);
+      mockTaskRepository.create.mockReturnValue({ id: 't2' });
+      mockTaskRepository.save.mockResolvedValue({ id: 't2' });
+      await expect(
+        service.create({ title: 'x', assigneeId: 'd2000000-0000-4000-8000-000000000002' } as any, 'd2000000-0000-4000-8000-000000000002'),
+      ).resolves.toBeTruthy();
+    });
+
+    it('should_validate_on_explicit_reassign_in_update_but_allow_null_unassign', async () => {
+      mockTaskRepository.findOne.mockResolvedValue({ ...mockTask });
+      mockDataSource.query.mockResolvedValue([{ ok: false }]);
+      await expect(
+        service.update('test-task-id', { assigneeId: '11111111-1111-4111-8111-111111111111' } as any),
+      ).rejects.toThrow(BadRequestException);
+      // null = 取消指派, 不触发校验
+      mockTaskRepository.update.mockResolvedValue({ affected: 1 });
+      mockDataSource.query.mockClear();
+      mockTaskRepository.findOne.mockResolvedValue({ ...mockTask });
+      await expect(
+        service.update('test-task-id', { assigneeId: null } as any),
+      ).resolves.toBeTruthy();
+      expect(mockDataSource.query).not.toHaveBeenCalled();
+    });
+  });
+
+describe('findAll', () => {
     it('should return paginated tasks', async () => {
       const mockQueryBuilder = {
         leftJoinAndSelect: jest.fn().mockReturnThis(),
