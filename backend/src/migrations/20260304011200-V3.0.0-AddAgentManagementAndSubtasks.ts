@@ -206,7 +206,7 @@ export class AddAgentManagementAndSubtasks1709481600000 implements MigrationInte
             default: "'finish_to_start'",
           },
           {
-            name: 'lag_hours',
+            name: 'resolve_after_hours', // 实体正名(task-dependency.entity L51) — legacy lag_hours错位
             type: 'integer',
             default: 0,
           },
@@ -398,7 +398,7 @@ export class AddAgentManagementAndSubtasks1709481600000 implements MigrationInte
       -- task_dependencies表注释
       COMMENT ON TABLE task_dependencies IS '任务依赖关系表';
       COMMENT ON COLUMN task_dependencies.dependency_type IS '依赖类型：finish_to_start-完成-开始（默认），start_to_start-开始-开始，start_to_finish-开始-完成，finish_to_finish-完成-完成';
-      COMMENT ON COLUMN task_dependencies.lag_hours IS '延迟时间（小时）';
+      COMMENT ON COLUMN task_dependencies.resolve_after_hours IS '延迟时间（小时）';
       
       -- task_stats_view注释
       COMMENT ON MATERIALIZED VIEW task_stats_view IS '任务统计物化视图（按日统计）';
