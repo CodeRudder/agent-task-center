@@ -248,7 +248,7 @@ export class TaskController {
     @Param('commentId', new ParseUUIDPipe({ version: '4' })) commentId: string,
     @Request() req: any,
   ) {
-    await this.commentService.remove(commentId, req.user.id);
+    await this.commentService.remove(req.user.id, commentId); // theirs签名(userId, commentId)
     return { success: true };
   }
 }
