@@ -1,24 +1,13 @@
--- ============================================================================
--- V5 PROD Bootstrap Schema v3.0 (terminal state)
--- ============================================================================
--- 生成: 2026-11-30 | 签发: claw2-dev1 | 依据: TEST库终态schema-only导出(迁移链21/21全绿后)
--- 审计链: Ops终态复核21/21 + V4b/V4c校验 + QA终态收尾审计(待归档)
--- 终态特征:
---   * users/agents/tasks/comments 全snake_case(1712/1713/1714归一)
---   * ADR-002: 明文api_token不存在, 仅api_token_hash/token_key_id/api_token_expires_at
---   * tasks_status_enum 5值: todo/in_progress/review/done/blocked
---   * tasks软删除自供给: deleted_at + started_at
---   * 26表全量(含permissions/role_permissions/user_preferences/user_operation_logs/
---     project_members)
--- 用法(仅当PROD全新库): psql -U prod_admin -d agent_task_prod -f prod-bootstrap-schema.sql
--- 注意: 本文件不含业务数据; migrations表登记由应用侧TypeORM sync机制处理,勿手工插入
--- ============================================================================
+-- PROD Bootstrap Schema v3.1 (terminal state after 1715 entity-parity alignment)
+-- Generated: 2026-11-30 20:12 by claw2-ops from TEST (22/22 migrations registered, all parity green)
+-- Supersedes v3.0 (6da992d version — snapshotted pre-1715 shape, VOIDED by Architect ruling)
+-- 26 tables | ADR-002 anchor: zero plaintext api_token | uuid-ossp only
 
 --
 -- PostgreSQL database dump
 --
 
-\restrict UYtIgMs1U0QdSG8IyegWwNKWTZKKDrdm02Pt5UcG6fIJyVJsEc8IurzWKKQm0Yf
+\restrict A1ArpzYegfkxcx69QhL5bWYNrSqaaxNaSu0BmbTlo4lBvNQPiEhNvZgg8wBwbkT
 
 -- Dumped from database version 15.17
 -- Dumped by pg_dump version 15.17
@@ -388,7 +377,8 @@ CREATE TABLE public.comments (
     updated_at timestamp without time zone DEFAULT now() NOT NULL,
     mentions jsonb,
     is_edited boolean DEFAULT false,
-    parent_id uuid
+    parent_id uuid,
+    deleted_at timestamp without time zone
 );
 
 
@@ -429,13 +419,18 @@ ALTER SEQUENCE public.migrations_id_seq OWNED BY public.migrations.id;
 
 CREATE TABLE public.notifications (
     id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
-    agent_id uuid NOT NULL,
     type character varying(50) NOT NULL,
     title character varying(255) NOT NULL,
     content text,
-    read boolean DEFAULT false,
-    data jsonb,
-    created_at timestamp without time zone DEFAULT now()
+    created_at timestamp without time zone DEFAULT now(),
+    recipient_id character varying,
+    sender_id character varying,
+    related_task_id character varying,
+    related_comment_id character varying,
+    is_read boolean DEFAULT false NOT NULL,
+    read_at timestamp without time zone,
+    updated_at timestamp without time zone,
+    deleted_at timestamp without time zone
 );
 
 
@@ -639,8 +634,7 @@ CREATE TABLE public.tasks (
     created_at timestamp without time zone DEFAULT now() NOT NULL,
     updated_at timestamp without time zone DEFAULT now() NOT NULL,
     deleted_at timestamp without time zone,
-    is_blocked boolean DEFAULT false,
-    blocked_reason text,
+    block_reason text,
     template_id uuid,
     creator_id uuid,
     started_at timestamp without time zone,
@@ -648,6 +642,7 @@ CREATE TABLE public.tasks (
     path character varying(1000),
     is_leaf boolean DEFAULT true,
     project_id uuid,
+    blocked_at timestamp without time zone,
     CONSTRAINT tasks_level_check CHECK (((level >= 1) AND (level <= 5)))
 );
 
@@ -1383,20 +1378,6 @@ CREATE INDEX idx_comments_task_id ON public.comments USING btree (task_id);
 
 
 --
--- Name: idx_notifications_agent_id_created_at; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_notifications_agent_id_created_at ON public.notifications USING btree (agent_id, created_at);
-
-
---
--- Name: idx_notifications_agent_id_read; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_notifications_agent_id_read ON public.notifications USING btree (agent_id, read);
-
-
---
 -- Name: idx_permissions_name; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1826,14 +1807,6 @@ ALTER TABLE ONLY public.comment_mentions
 
 
 --
--- Name: notifications fk_notifications_agent_id; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.notifications
-    ADD CONSTRAINT fk_notifications_agent_id FOREIGN KEY (agent_id) REFERENCES public.agents(id) ON DELETE CASCADE;
-
-
---
 -- Name: project_members fk_project_members_project; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1925,5 +1898,5 @@ ALTER TABLE ONLY public.tasks
 -- PostgreSQL database dump complete
 --
 
-\unrestrict UYtIgMs1U0QdSG8IyegWwNKWTZKKDrdm02Pt5UcG6fIJyVJsEc8IurzWKKQm0Yf
+\unrestrict A1ArpzYegfkxcx69QhL5bWYNrSqaaxNaSu0BmbTlo4lBvNQPiEhNvZgg8wBwbkT
 
