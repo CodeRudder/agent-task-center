@@ -11,7 +11,7 @@ describe('TemplatesController', () => {
   const mockTemplateId = '123e4567-e89b-12d3-a456-426614174000';
   const mockUserId = '123e4567-e89b-12d3-a456-426614174001';
 
-  const mockTemplate: TaskTemplate = {
+  const mockTemplate = {
     id: mockTemplateId,
     name: 'Bug Fix Template',
     description: 'Template for bug fix tasks',
@@ -19,13 +19,11 @@ describe('TemplatesController', () => {
     defaultPriority: TaskPriority.HIGH,
     defaultTitle: 'Bug: {{description}}',
     defaultDescription: 'Steps to reproduce',
-    defaultMetadata: null,
     tags: ['bug', 'urgent'],
     estimatedMinutes: 60,
     usageCount: 0,
     isActive: true,
     createdById: mockUserId,
-    createdBy: null as any,
     createdAt: new Date(),
     updatedAt: new Date(),
     deletedAt: null,
@@ -135,7 +133,7 @@ describe('TemplatesController', () => {
   describe('applyTemplate', () => {
     it('should apply template and create task', async () => {
       const applyDto = { title: 'Custom Title' };
-      const mockTask: Task = {
+      const mockTask = {
         creatorId: mockUserId,
         id: '123e4567-e89b-12d3-a456-426614174002',
         title: 'Custom Title',
@@ -149,13 +147,10 @@ describe('TemplatesController', () => {
         parentId: null,
         metadata: { templateId: mockTemplateId },
         templateId: mockTemplateId,
-        template: null as any,
         version: 1,
         startedAt: null,
-        completedAt: null,
         blockedAt: null,
         blockReason: null,
-        lastApiCallAt: null,
         createdAt: new Date(),
         updatedAt: new Date(),
         deletedAt: null,

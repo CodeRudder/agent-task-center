@@ -14,7 +14,7 @@ describe('TemplatesService', () => {
   const mockTemplateId = '123e4567-e89b-12d3-a456-426614174000';
   const mockUserId = '123e4567-e89b-12d3-a456-426614174001';
   
-  const mockTemplate: TaskTemplate = {
+  const mockTemplate = {
     id: mockTemplateId,
     name: 'Bug Fix Template',
     description: 'Template for bug fix tasks',
@@ -22,19 +22,17 @@ describe('TemplatesService', () => {
     defaultPriority: TaskPriority.HIGH,
     defaultTitle: 'Bug: {{description}}',
     defaultDescription: 'Steps to reproduce:\n1. ...',
-    defaultMetadata: null,
     tags: ['bug', 'urgent'],
     estimatedMinutes: 60,
     usageCount: 0,
     isActive: true,
     createdById: mockUserId,
-    createdBy: null as any,
     createdAt: new Date(),
     updatedAt: new Date(),
     deletedAt: null,
   };
 
-  const mockTask: Task = {
+  const mockTask = {
     id: '123e4567-e89b-12d3-a456-426614174002',
     title: 'Test Task',
     description: '',
@@ -43,7 +41,6 @@ describe('TemplatesService', () => {
     progress: 0,
     templateId: mockTemplateId,
     creatorId: mockUserId,
-    template: null as any,
     dueDate: null,
     assigneeId: mockUserId,
     assignee: null as any,
@@ -54,10 +51,8 @@ describe('TemplatesService', () => {
     updatedAt: new Date(),
     deletedAt: null,
     startedAt: null,
-    completedAt: null,
     blockedAt: null,
     blockReason: null,
-    lastApiCallAt: null,
   };
 
   const mockTemplateRepository = {
