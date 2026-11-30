@@ -86,14 +86,16 @@ describe('OrphanSweepService (TD-004, D1)', () => {
     expect(existsSync(join(ROOT, ORPH))).toBe(true); // 只报不删
   });
 
-  it('should_treat_non_uuid_foreign_dir_as_orphan_without_500', async () => {
-    // QA P2回归: 非UUID目录名不入IN查询(uuid cast), 直接判孤儿可清扫
+  it('should_skip_non_uuid_foreign_dir_without_500_and_preserve_it', async () => {
+    // QA P2回归 + Architect终裁: 非uuid=不可分类外来物 → skip+WARN+skippedDirs清单,
+    // 不自动判孤儿不删除 (删除权=uuid+无行+aged三重命中; 外来物可能是别人的数据)
     const foreign = seed('not-a-uuid');
     utimesSync(foreign, new Date(Date.now() - 2 * 60 * 60 * 1000), new Date(Date.now() - 2 * 60 * 60 * 1000));
     const r = await svc.sweep();
-    expect(r.orphanDirs).toContain('not-a-uuid');
-    expect(r.removedDirs).toContain('not-a-uuid');
-    expect(existsSync(foreign)).toBe(false);
+    expect(r.skippedDirs).toContain('not-a-uuid');
+    expect(r.orphanDirs).not.toContain('not-a-uuid');
+    expect(r.removedDirs).not.toContain('not-a-uuid');
+    expect(existsSync(foreign)).toBe(true); // 人工处置, sweeper不碰
     process.env.ORPHAN_MAX_DIRS_PER_RUN = '500';
   });
 

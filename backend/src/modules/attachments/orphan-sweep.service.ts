@@ -26,6 +26,8 @@ export interface OrphanReport {
   orphanDirs: string[];
   orphanFiles: number;
   orphanBytes: number;
+  /** 非uuid外来目录: skip+WARN入清单, 管理员人工处置(Architect裁定: sweeper删除权=uuid+无行+aged三重命中) */
+  skippedDirs: string[];
 }
 
 export interface SweepResult extends OrphanReport {
@@ -109,13 +111,18 @@ export class OrphanSweepService {
   async scan(): Promise<OrphanReport> {
     const { uuidDirs, foreignDirs } = this.listStorageDirs();
     if (foreignDirs.length > 0) {
-      this.logger.warn(`foreign (non-uuid) dirs in storage root, treated as orphans: ${foreignDirs.join(',')}`);
+      this.logger.warn(`foreign (non-uuid) dirs skipped (need manual triage): ${foreignDirs.join(',')}`);
     }
     const orphans = await this.orphanIds(uuidDirs);
-    for (const f of foreignDirs) orphans.add(f);
-    const orphanDirs = [...uuidDirs, ...foreignDirs].filter((d) => orphans.has(d));
+    const orphanDirs = uuidDirs.filter((d) => orphans.has(d));
     const { files, bytes } = this.dirStats(orphanDirs);
-    return { scannedDirs: uuidDirs.length + foreignDirs.length, orphanDirs, orphanFiles: files, orphanBytes: bytes };
+    return {
+      scannedDirs: uuidDirs.length + foreignDirs.length,
+      orphanDirs,
+      orphanFiles: files,
+      orphanBytes: bytes,
+      skippedDirs: foreignDirs,
+    };
   }
 
   async sweep(forceDryRun?: boolean): Promise<SweepResult> {
