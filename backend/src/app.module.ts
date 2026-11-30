@@ -3,7 +3,8 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { APP_GUARD, APP_INTERCEPTOR, APP_FILTER } from '@nestjs/core';
 import { RedisModule } from '@nestjs-modules/ioredis';
-import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { UserPlaneThrottlerGuard } from './common/guards/user-plane-throttler.guard';
 
 // Modules
 import { AuthModule } from './modules/auth/auth.module';
@@ -103,10 +104,10 @@ import { jwtConfig } from './config/jwt.config';
       provide: APP_GUARD,
       useClass: JwtAuthGuard,
     },
-    // Global Guards - Rate Limiting
+    // Global Guards - Rate Limiting (user plane only; agent-api has its own)
     {
       provide: APP_GUARD,
-      useClass: ThrottlerGuard,
+      useClass: UserPlaneThrottlerGuard,
     },
   ],
 })
