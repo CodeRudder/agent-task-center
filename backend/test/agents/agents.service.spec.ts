@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { AgentsService } from '../../src/modules/agents/agents.service';
 import { Agent, AgentStatus, AgentType } from '../../src/modules/agents/entities/agent.entity';
 
@@ -14,6 +14,14 @@ describe('AgentsService', () => {
         {
           provide: getRepositoryToken(Agent),
           useValue: {},
+        },
+        {
+          // load-summary v2: DataSource注入(表名解析/tasks真源聚合)
+          provide: DataSource,
+          useValue: {
+            getMetadata: () => ({ tableName: 'tasks' }),
+            getRepository: () => ({ createQueryBuilder: () => ({}) }),
+          },
         },
       ],
     }).compile();
