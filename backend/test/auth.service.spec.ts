@@ -4,6 +4,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { UnauthorizedException } from '@nestjs/common';
 import { AuthService } from '../src/modules/auth/auth.service';
+import { LockoutService } from '../src/modules/auth/lockout.service';
 import { User } from '../src/modules/user/entities/user.entity';
 
 jest.mock('bcrypt', () => ({
@@ -37,9 +38,17 @@ describe('AuthService', () => {
     sign: jest.fn(),
   };
 
+  // lockout默认放行 (个案在lockout专测覆盖)
+  const mockLockout = {
+    assertNotLocked: jest.fn().mockResolvedValue(undefined),
+    recordFailure: jest.fn().mockResolvedValue(undefined),
+    clearFailures: jest.fn().mockResolvedValue(undefined),
+  };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
+        { provide: LockoutService, useValue: mockLockout },
         AuthService,
         {
           provide: getRepositoryToken(User),

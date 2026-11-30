@@ -20,8 +20,8 @@ export class AuthController {
   @Public()
   @Post('login')
   @ApiOperation({ summary: 'Login with email and password' })
-  async login(@Body() loginDto: LoginDto): Promise<AuthResponseDto> {
-    return this.authService.login(loginDto);
+  async login(@Body() loginDto: LoginDto, @Request() req: { ip?: string }): Promise<AuthResponseDto> {
+    return this.authService.login(loginDto, req.ip || 'unknown');
   }
 
   @Get('profile')

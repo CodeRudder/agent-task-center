@@ -4,6 +4,8 @@ import { JwtModule } from '@nestjs/jwt';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { AuthService } from './auth.service';
+import { LockoutService } from './lockout.service';
+import { AdminLockoutsController } from './admin-lockouts.controller';
 import { AuthController } from './auth.controller';
 import { AgentAuthController } from './agent-auth.controller';
 import { JwtStrategy } from './strategies/jwt.strategy';
@@ -31,8 +33,8 @@ import { AgentsModule } from '../agents/agents.module';
     }),
     AgentsModule,
   ],
-  controllers: [AuthController, AgentAuthController],
-  providers: [AuthService, JwtStrategy, LocalStrategy, ApiTokenGuard, PermissionsGuard, RolesGuard],
-  exports: [AuthService, JwtModule, ApiTokenGuard, PermissionsGuard, RolesGuard],
+  controllers: [AuthController, AgentAuthController, AdminLockoutsController],
+  providers: [AuthService, LockoutService, JwtStrategy, LocalStrategy, ApiTokenGuard, PermissionsGuard, RolesGuard],
+  exports: [AuthService, LockoutService, JwtModule, ApiTokenGuard, PermissionsGuard, RolesGuard],
 })
 export class AuthModule {}

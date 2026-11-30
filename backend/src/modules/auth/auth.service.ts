@@ -5,6 +5,7 @@ import { Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { User } from '../user/entities/user.entity';
 import { RegisterDto, LoginDto, AuthResponseDto } from './dto/auth.dto';
+import { LockoutService } from './lockout.service';
 
 @Injectable()
 export class AuthService {
@@ -12,6 +13,7 @@ export class AuthService {
     @InjectRepository(User)
     private userRepository: Repository<User>,
     private jwtService: JwtService,
+    private lockout: LockoutService,
   ) {}
 
   async register(registerDto: RegisterDto): Promise<AuthResponseDto> {
@@ -49,20 +51,27 @@ export class AuthService {
     };
   }
 
-  async login(loginDto: LoginDto): Promise<AuthResponseDto> {
+  async login(loginDto: LoginDto, ip = 'unknown'): Promise<AuthResponseDto> {
     const { email, password } = loginDto;
+
+    // 锁定前置检查 (Architect硬条件①: 存在/不存在用户同键域同行为, 防枚举oracle)
+    await this.lockout.assertNotLocked(email, ip);
 
     const user = await this.userRepository.findOne({ where: { email } });
 
     if (!user) {
+      await this.lockout.recordFailure(email, ip); // 硬条件①: 不存在名也计数
       throw new UnauthorizedException('Invalid credentials');
     }
 
     const isPasswordValid = await bcrypt.compare(password, user.password);
 
     if (!isPasswordValid) {
+      await this.lockout.recordFailure(email, ip);
       throw new UnauthorizedException('Invalid credentials');
     }
+
+    await this.lockout.clearFailures(email, ip);
 
     const accessToken = this.generateToken(user);
 
