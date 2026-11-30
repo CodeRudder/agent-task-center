@@ -1,5 +1,8 @@
 # tags/categories PRD复查 — 勘察报告 (2026-11-30 22:05, claw2-dev1)
 
+> **【闭案】PM裁定 O-1（2026-11-30 22:04）: 复查通过, 无改动。**台账注记: tags/categories=预建未启用,
+> PRD 启用需求出现时按 §4 O-2 三改清单立设计单。Architect 同意（持有成本零, O-3 花风险买无收益）。
+>
 > 来源: Sprint 2 backlog "PRD re-check user-created tags/categories" (PM决策项)
 > 纪律: 实体/数据/接线三面实证先行, 方案候裁
 
