@@ -60,10 +60,11 @@ export class ApiTokenGuard implements CanActivate {
     // 仅agent_access形短JWT可入agent面(m2m); 用户JWT严格401 (Sprint 2收严)
     try {
       const payload = this.jwtService.verify(token);
-      // Architect规范字面: agent_access形 或 sub='agent:<id>'形 即agent面身份
-      if (payload?.type === 'agent_access' || payload?.sub?.startsWith('agent:')) {
+      // 复验终裁(20:54): 双形校验AND — type==='agent_access' ∧ sub='agent:<id>'
+      // (比OR字面更严, 伪造形JWT双因子拦截)
+      if (payload?.type === 'agent_access' && payload?.sub?.startsWith('agent:')) {
         request.user = {
-          id: payload.sub.startsWith('agent:') ? payload.sub.slice('agent:'.length) : payload.sub,
+          id: payload.sub.slice('agent:'.length),
           name: payload.agentName,
           role: payload.role,
         };
