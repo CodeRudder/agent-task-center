@@ -30,14 +30,18 @@ import { jwtConfig } from './config/jwt.config';
   imports: [
     RedisModule.forRootAsync({
       useFactory: () => ({
+        // @nestjs-modules/ioredis 2.x要求嵌套options（扁平形状host/port会被忽略，
+        // 客户端落到默认127.0.0.1:6379——容器内不可达，缓存静默失效）
         type: 'single' as const,
-        host: process.env.REDIS_HOST || 'localhost',
-        port: Number(process.env.REDIS_PORT || 6379),
-        // PROD启用requirepass时注入REDIS_PASSWORD（TEST/DEV无密码直连）
-        ...(process.env.REDIS_PASSWORD ? { password: process.env.REDIS_PASSWORD } : {}),
-        maxRetriesPerRequest: 2,
-        lazyConnect: false,
-        enableOfflineQueue: false,
+        options: {
+          host: process.env.REDIS_HOST || 'localhost',
+          port: Number(process.env.REDIS_PORT || 6379),
+          // PROD启用requirepass时注入REDIS_PASSWORD（TEST/DEV无密码直连）
+          ...(process.env.REDIS_PASSWORD ? { password: process.env.REDIS_PASSWORD } : {}),
+          maxRetriesPerRequest: 2,
+          lazyConnect: false,
+          enableOfflineQueue: false,
+        },
       }),
     }),
     // Configuration
