@@ -1,24 +1,26 @@
 -- ============================================================================
--- V5 PROD Bootstrap Schema v3.0 (terminal state)
+-- V5 PROD Bootstrap Schema v3.0.1 (terminal state, post-1715)
 -- ============================================================================
--- 生成: 2026-11-30 | 签发: claw2-dev1 | 依据: TEST库终态schema-only导出(迁移链21/21全绿后)
--- 审计链: Ops终态复核21/21 + V4b/V4c校验 + QA终态收尾审计(待归档)
+-- 生成: 2026-11-30 | 签发: claw2-dev1 | 依据: TEST库终态schema-only导出(迁移链22/22,
+--                                                1715实体parity对齐后)
+-- 取代: v3.0 (digest 8365ad49, 快照了1715前的错误notifications形状 — 已作废)
+-- 审计链: Ops终态22/22 + QA parity脚本22表 + L1 P0簇修复(a7e5e90=1715, Architect
+--         20:10裁定v1路径终裁) + 9876f88=repo回卷至v1体(铁律repo=applied)
 -- 终态特征:
---   * users/agents/tasks/comments 全snake_case(1712/1713/1714归一)
---   * ADR-002: 明文api_token不存在, 仅api_token_hash/token_key_id/api_token_expires_at
---   * tasks_status_enum 5值: todo/in_progress/review/done/blocked
---   * tasks软删除自供给: deleted_at + started_at
---   * 26表全量(含permissions/role_permissions/user_preferences/user_operation_logs/
---     project_members)
+--   * notifications = theirs user形13列(recipient_id/sender_id/related_*/
+--     is_read/read_at/...), type保持varchar(微债: 实体enumName为元数据)
+--   * tasks: blocked_at + block_reason(实体正名), 无is_blocked孤儿
+--   * comments.deleted_at 软删路径就绪
+--   * 其余同v3.0: 全snake主平面 + task_templates camel自洽孤岛(TD-007)
 -- 用法(仅当PROD全新库): psql -U prod_admin -d agent_task_prod -f prod-bootstrap-schema.sql
--- 注意: 本文件不含业务数据; migrations表登记由应用侧TypeORM sync机制处理,勿手工插入
+-- 注意: 本文件不含业务数据; migrations登记由应用侧机制处理, 勿手工插入
 -- ============================================================================
 
 --
 -- PostgreSQL database dump
 --
 
-\restrict UYtIgMs1U0QdSG8IyegWwNKWTZKKDrdm02Pt5UcG6fIJyVJsEc8IurzWKKQm0Yf
+\restrict F5AQrFSLL7TBg8fcjG9pu0T4gbErJoWU4buavYpQBx2p6gyB3cu8EIpfOy0Xsof
 
 -- Dumped from database version 15.17
 -- Dumped by pg_dump version 15.17
@@ -388,7 +390,8 @@ CREATE TABLE public.comments (
     updated_at timestamp without time zone DEFAULT now() NOT NULL,
     mentions jsonb,
     is_edited boolean DEFAULT false,
-    parent_id uuid
+    parent_id uuid,
+    deleted_at timestamp without time zone
 );
 
 
@@ -429,13 +432,18 @@ ALTER SEQUENCE public.migrations_id_seq OWNED BY public.migrations.id;
 
 CREATE TABLE public.notifications (
     id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
-    agent_id uuid NOT NULL,
     type character varying(50) NOT NULL,
     title character varying(255) NOT NULL,
     content text,
-    read boolean DEFAULT false,
-    data jsonb,
-    created_at timestamp without time zone DEFAULT now()
+    created_at timestamp without time zone DEFAULT now(),
+    recipient_id character varying,
+    sender_id character varying,
+    related_task_id character varying,
+    related_comment_id character varying,
+    is_read boolean DEFAULT false NOT NULL,
+    read_at timestamp without time zone,
+    updated_at timestamp without time zone,
+    deleted_at timestamp without time zone
 );
 
 
@@ -639,8 +647,7 @@ CREATE TABLE public.tasks (
     created_at timestamp without time zone DEFAULT now() NOT NULL,
     updated_at timestamp without time zone DEFAULT now() NOT NULL,
     deleted_at timestamp without time zone,
-    is_blocked boolean DEFAULT false,
-    blocked_reason text,
+    block_reason text,
     template_id uuid,
     creator_id uuid,
     started_at timestamp without time zone,
@@ -648,6 +655,7 @@ CREATE TABLE public.tasks (
     path character varying(1000),
     is_leaf boolean DEFAULT true,
     project_id uuid,
+    blocked_at timestamp without time zone,
     CONSTRAINT tasks_level_check CHECK (((level >= 1) AND (level <= 5)))
 );
 
@@ -1383,20 +1391,6 @@ CREATE INDEX idx_comments_task_id ON public.comments USING btree (task_id);
 
 
 --
--- Name: idx_notifications_agent_id_created_at; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_notifications_agent_id_created_at ON public.notifications USING btree (agent_id, created_at);
-
-
---
--- Name: idx_notifications_agent_id_read; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE INDEX idx_notifications_agent_id_read ON public.notifications USING btree (agent_id, read);
-
-
---
 -- Name: idx_permissions_name; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -1826,14 +1820,6 @@ ALTER TABLE ONLY public.comment_mentions
 
 
 --
--- Name: notifications fk_notifications_agent_id; Type: FK CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.notifications
-    ADD CONSTRAINT fk_notifications_agent_id FOREIGN KEY (agent_id) REFERENCES public.agents(id) ON DELETE CASCADE;
-
-
---
 -- Name: project_members fk_project_members_project; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -1925,5 +1911,5 @@ ALTER TABLE ONLY public.tasks
 -- PostgreSQL database dump complete
 --
 
-\unrestrict UYtIgMs1U0QdSG8IyegWwNKWTZKKDrdm02Pt5UcG6fIJyVJsEc8IurzWKKQm0Yf
+\unrestrict F5AQrFSLL7TBg8fcjG9pu0T4gbErJoWU4buavYpQBx2p6gyB3cu8EIpfOy0Xsof
 
