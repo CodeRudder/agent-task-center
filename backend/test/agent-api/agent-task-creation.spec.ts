@@ -3,7 +3,9 @@
  * 服务层不得依赖users表存在性 (TD-001: FK已删, 完整性在服务层)
  */
 import { Test } from '@nestjs/testing';
-import { TaskService } from '../../src/modules/task/task.service';
+import { TaskService } from '../../src/modules/task/services/task.service';
+import { TaskStatusHistory } from '../../src/modules/task/entities/task-status-history.entity';
+import { TaskStatusMachineService } from '../../src/modules/task/services/task-status-machine.service';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { Task } from '../../src/modules/task/entities/task.entity';
@@ -24,6 +26,8 @@ describe('agent平面任务创建 (BUG-V5-04防回归)', () => {
       providers: [
         TaskService,
         { provide: getRepositoryToken(Task), useValue: repoFactory },
+        { provide: getRepositoryToken(TaskStatusHistory), useValue: {} },
+        { provide: TaskStatusMachineService, useValue: {} },
         { provide: DataSource, useValue: { query: jest.fn().mockResolvedValue([{ ok: true }]) } }, // 指派校验放行(Architect C ruling)
       ],
     }).compile();
