@@ -53,3 +53,5 @@ describe('RolesGuard (V5 P0 - 管理面角色校验)', () => {
     );
   });
 });
+
+// 全局JwtAuthGuard对at_前缀返回403的语义由集成测试覆盖（agent token -> /agents = 403）
