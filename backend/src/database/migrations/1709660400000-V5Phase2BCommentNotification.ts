@@ -3,7 +3,12 @@ import { MigrationInterface, QueryRunner, Table, TableIndex, TableForeignKey } f
 export class V5Phase2BCommentNotification1709660400000 implements MigrationInterface {
   public async up(queryRunner: QueryRunner): Promise<void> {
     // 1. Create comments table
-    await queryRunner.createTable(
+    const haveComments: string[] = (
+      await queryRunner.query(
+        `SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename IN ('comments','notifications')`,
+      )
+    ).map((r: any) => r.tablename);
+    if (!haveComments.includes('comments')) await queryRunner.createTable(
       new Table({
         name: 'comments',
         columns: [
@@ -69,8 +74,8 @@ export class V5Phase2BCommentNotification1709660400000 implements MigrationInter
       }),
     );
 
-    // Add indexes for comments
-    await queryRunner.createIndex(
+    // Add indexes for comments (仅当本迁移新建表时; 否则索引由归一链提供)
+    if (!haveComments.includes('comments')) await queryRunner.createIndex(
       'comments',
       new TableIndex({
         name: 'IDX_COMMENTS_TASK_ID',
@@ -78,7 +83,7 @@ export class V5Phase2BCommentNotification1709660400000 implements MigrationInter
       }),
     );
 
-    await queryRunner.createIndex(
+    if (!haveComments.includes('comments')) await queryRunner.createIndex(
       'comments',
       new TableIndex({
         name: 'IDX_COMMENTS_AUTHOR_ID',
@@ -86,7 +91,7 @@ export class V5Phase2BCommentNotification1709660400000 implements MigrationInter
       }),
     );
 
-    await queryRunner.createIndex(
+    if (!haveComments.includes('comments')) await queryRunner.createIndex(
       'comments',
       new TableIndex({
         name: 'IDX_COMMENTS_CREATED_AT',
@@ -95,7 +100,7 @@ export class V5Phase2BCommentNotification1709660400000 implements MigrationInter
     );
 
     // 2. Create notifications table
-    await queryRunner.createTable(
+    if (!haveComments.includes('notifications')) await queryRunner.createTable(
       new Table({
         name: 'notifications',
         columns: [
@@ -157,7 +162,7 @@ export class V5Phase2BCommentNotification1709660400000 implements MigrationInter
     );
 
     // Add indexes for notifications
-    await queryRunner.createIndex(
+    if (!haveComments.includes('notifications')) await queryRunner.createIndex(
       'notifications',
       new TableIndex({
         name: 'IDX_NOTIFICATIONS_AGENT_ID_READ',
@@ -165,7 +170,7 @@ export class V5Phase2BCommentNotification1709660400000 implements MigrationInter
       }),
     );
 
-    await queryRunner.createIndex(
+    if (!haveComments.includes('notifications')) await queryRunner.createIndex(
       'notifications',
       new TableIndex({
         name: 'IDX_NOTIFICATIONS_AGENT_ID_CREATED_AT',

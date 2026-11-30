@@ -73,7 +73,7 @@ export class ApiTokenService {
     agent.tokenKeyId = keyId;
     agent.apiTokenExpiresAt =
       expiresInDays === undefined
-        ? new Date(Date.now() + 365 * 24 * 60 * 60 * 1000)
+        ? null // Architect裁定: undefined=永久( expiresAt=null, Sweeper按NOT NULL守卫不会清扫 )
         : expiresInDays > 0
           ? new Date(Date.now() + expiresInDays * 24 * 60 * 60 * 1000)
           : null; // 0 = 永不过期

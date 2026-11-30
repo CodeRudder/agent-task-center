@@ -92,12 +92,13 @@ export class AgentsController {
     @Body() body: { expiresInDays?: number } = {},
   ): Promise<{
     success: boolean;
-    data: { token: string; keyId: string; expiresAt: string | null };
-    message: string;
+    data?: { token: string; keyId: string; expiresAt: string | null };
+    error?: { code: string; message: string };
+    message?: string;
     timestamp: string;
   }> {
     if (body?.expiresInDays !== undefined && ![7, 30, 90].includes(body.expiresInDays)) {
-      return { success: false, error: { code: 'BAD_REQUEST', message: 'expiresInDays仅允许: 7/30/90' } };
+      return { success: false, error: { code: 'BAD_REQUEST', message: 'expiresInDays仅允许: 7/30/90' }, timestamp: new Date().toISOString() };
     }
     const generated = await this.apiTokenService.generateApiToken(id, body?.expiresInDays);
     return {
@@ -107,7 +108,7 @@ export class AgentsController {
         keyId: generated.keyId,
         expiresAt: generated.expiresAt ? generated.expiresAt.toISOString() : null,
       },
-      message: `API Token generated successfully (plaintext shown only once, expiry ${body?.expiresInDays ?? 365}d)`,
+      message: `API Token generated successfully (plaintext shown only once, expiry ${body?.expiresInDays === undefined ? 'permanent' : body.expiresInDays + 'd'})`,
       timestamp: new Date().toISOString(),
     };
   }
@@ -136,12 +137,13 @@ export class AgentsController {
     @Body() body: { expiresInDays?: number } = {},
   ): Promise<{
     success: boolean;
-    data: { token: string; keyId: string; expiresAt: string | null };
-    message: string;
+    data?: { token: string; keyId: string; expiresAt: string | null };
+    error?: { code: string; message: string };
+    message?: string;
     timestamp: string;
   }> {
     if (body?.expiresInDays !== undefined && ![7, 30, 90].includes(body.expiresInDays)) {
-      return { success: false, error: { code: 'BAD_REQUEST', message: 'expiresInDays仅允许: 7/30/90' } };
+      return { success: false, error: { code: 'BAD_REQUEST', message: 'expiresInDays仅允许: 7/30/90' }, timestamp: new Date().toISOString() };
     }
     const generated = await this.apiTokenService.regenerateApiToken(id, body?.expiresInDays);
     
@@ -152,7 +154,7 @@ export class AgentsController {
         keyId: generated.keyId,
         expiresAt: generated.expiresAt ? generated.expiresAt.toISOString() : null,
       },
-      message: `API Token regenerated successfully (plaintext shown only once, expiry ${body?.expiresInDays ?? 365}d)`,
+      message: `API Token regenerated successfully (plaintext shown only once, expiry ${body?.expiresInDays === undefined ? 'permanent' : body.expiresInDays + 'd'})`,
       timestamp: new Date().toISOString(),
     };
   }

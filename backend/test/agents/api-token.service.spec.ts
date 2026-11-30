@@ -66,7 +66,7 @@ describe('ApiTokenService (V5 Sprint 1 - ADR-002)', () => {
       expect(result.token).toMatch(/^at_[A-Za-z0-9_-]{8}_[A-Za-z0-9_-]{43}$/);
       expect(result.keyId).toHaveLength(8);
       expect(result.token).toContain(`at_${result.keyId}_`);
-      expect(result.expiresAt).toBeInstanceOf(Date);
+      expect(result.expiresAt).toBeNull(); // undefined=永久(Architect裁定)
     });
 
     it('should_store_only_sha256_hash_and_never_plaintext_when_generating', async () => {
@@ -82,16 +82,13 @@ describe('ApiTokenService (V5 Sprint 1 - ADR-002)', () => {
       expect(mockRepo.save).toHaveBeenCalledWith(agent);
     });
 
-    it('should_set_default_expiry_365_days_when_not_specified', async () => {
+    it('should_set_null_expiry_when_not_specified_as_permanent_per_architect_ruling', async () => {
       const agent = { ...mockAgent };
       mockRepo.findOne.mockResolvedValue(agent);
 
       await service.generateApiToken('agent-uuid-1');
 
-      const expected = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
-      expect(agent.apiTokenExpiresAt!.getTime()).toBeGreaterThan(
-        expected.getTime() - 60_000,
-      );
+      expect(agent.apiTokenExpiresAt).toBeNull();
     });
 
     it('should_support_never_expiry_when_expiresInDays_is_zero', async () => {

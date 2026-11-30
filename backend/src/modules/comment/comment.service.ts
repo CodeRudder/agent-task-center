@@ -52,8 +52,19 @@ export class CommentService {
     return comment;
   }
 
-  async remove(id: string): Promise<void> {
+  async remove(id: string, userId?: string): Promise<void> {
+    void userId; // V5集成: theirs调用方传所有权ID, 我方软删除语义保留
     const comment = await this.findOne(id);
     await this.commentRepository.remove(comment);
+  }
+
+  /** V5集成桥接(ADR-003): task.controller(theirs)的分页形状适配 */
+  async findByTaskId(
+    taskId: string,
+    page = 1,
+    pageSize = 20,
+  ): Promise<{ total: number; page: number; pageSize: number; comments: Comment[] }> {
+    const { items, total } = await this.findByTask(taskId, { page, pageSize });
+    return { total, page, pageSize, comments: items };
   }
 }

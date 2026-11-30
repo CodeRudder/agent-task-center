@@ -73,7 +73,7 @@ export class StatisticsService {
       if (!userWorkloadMap.has(userId)) {
         userWorkloadMap.set(userId, {
           userId,
-          userName: task.assignee.username,
+          userName: (task.assignee as any)?.displayName ?? null, // V5.6 entity: displayName
           assignedTasks: 0,
           completedTasks: 0,
           inProgressTasks: 0,

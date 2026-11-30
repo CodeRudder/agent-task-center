@@ -4,8 +4,17 @@ export class CreateSubtasksAndDependencies1709748000000 implements MigrationInte
   name = 'CreateSubtasksAndDependencies1709748000000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
+    // V5集成修版: 逐表存在守卫(task_status_histories可能已由009应用)
+    const existing: string[] = (
+      await queryRunner.query(
+        `SELECT tablename FROM pg_tables WHERE schemaname='public' AND tablename IN ('subtasks','task_dependencies')`,
+      )
+    ).map((r: any) => r.tablename);
+    if (existing.length === 2) return; // 全部就位, 空转
+    const need = (t: string) => !existing.includes(t);
+
     // Create subtasks table
-    await queryRunner.createTable(
+    if (need('subtasks')) await queryRunner.createTable(
       new Table({
         name: 'subtasks',
         columns: [
@@ -23,7 +32,7 @@ export class CreateSubtasksAndDependencies1709748000000 implements MigrationInte
     );
 
     // Create task_dependencies table
-    await queryRunner.createTable(
+    if (need('task_dependencies')) await queryRunner.createTable(
       new Table({
         name: 'task_dependencies',
         columns: [
@@ -42,7 +51,7 @@ export class CreateSubtasksAndDependencies1709748000000 implements MigrationInte
     );
 
     // Add foreign keys
-    await queryRunner.createForeignKey(
+    if (need('subtasks')) await queryRunner.createForeignKey(
       'subtasks',
       new TableForeignKey({
         name: 'FK_subtasks_task_id',
@@ -53,7 +62,7 @@ export class CreateSubtasksAndDependencies1709748000000 implements MigrationInte
       }),
     );
 
-    await queryRunner.createForeignKey(
+    if (need('task_dependencies')) await queryRunner.createForeignKey(
       'task_dependencies',
       new TableForeignKey({
         name: 'FK_task_dependencies_task_id',
@@ -64,7 +73,7 @@ export class CreateSubtasksAndDependencies1709748000000 implements MigrationInte
       }),
     );
 
-    await queryRunner.createForeignKey(
+    if (need('task_dependencies')) await queryRunner.createForeignKey(
       'task_dependencies',
       new TableForeignKey({
         name: 'FK_task_dependencies_depends_on_task_id',

@@ -1,6 +1,8 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { PermissionService } from './permission.service';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../../common/decorators/roles.decorator';
 import {
   PermissionListResponseDto,
   RoleListResponseDto,
@@ -8,6 +10,8 @@ import {
 
 @ApiTags('permissions')
 @ApiBearerAuth()
+@UseGuards(RolesGuard)
+@Roles('admin')
 @Controller('permissions')
 export class PermissionController {
   constructor(private readonly permissionService: PermissionService) {}
@@ -22,6 +26,8 @@ export class PermissionController {
 
 @ApiTags('roles')
 @ApiBearerAuth()
+@UseGuards(RolesGuard)
+@Roles('admin')
 @Controller('roles')
 export class RoleController {
   constructor(private readonly permissionService: PermissionService) {}

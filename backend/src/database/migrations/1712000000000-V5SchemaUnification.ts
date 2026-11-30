@@ -62,6 +62,125 @@ export class V5SchemaUnification1712000000000 implements MigrationInterface {
       END $$;
     `);
 
+    // 3.5) users表原地变形 (Architect归一规格: camelCase V4 -> V5.6 snake_case, 保数据禁drop-recreate)
+    await queryRunner.query(`
+      DO $$
+      DECLARE r RECORD;
+      BEGIN
+        -- 列改名映射(存在才改)
+        IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='name')
+           AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='display_name') THEN
+          ALTER TABLE users RENAME COLUMN name TO display_name;
+        END IF;
+        IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='avatar')
+           AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='avatar_url') THEN
+          ALTER TABLE users RENAME COLUMN avatar TO avatar_url;
+        END IF;
+        IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='isActive')
+           AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='is_active') THEN
+          ALTER TABLE users RENAME COLUMN isActive TO is_active;
+        END IF;
+        IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='createdAt')
+           AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='created_at') THEN
+          ALTER TABLE users RENAME COLUMN createdAt TO created_at;
+        END IF;
+        IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='updatedAt')
+           AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='updated_at') THEN
+          ALTER TABLE users RENAME COLUMN updatedAt TO updated_at;
+        END IF;
+        IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='deletedAt')
+           AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='deleted_at') THEN
+          ALTER TABLE users RENAME COLUMN deletedAt TO deleted_at;
+        END IF;
+
+        -- 双feishu列: feishuOpenId(旧)并入feishu_open_id(新, V5.6正名)后DROP旧列
+        IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='feishuOpenId') THEN
+          IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='feishu_open_id') THEN
+            ALTER TABLE users RENAME COLUMN feishuOpenId TO feishu_open_id;
+          ELSE
+            UPDATE users SET feishu_open_id = COALESCE(feishu_open_id, feishuOpenId) WHERE feishu_open_id IS NULL AND feishuOpenId IS NOT NULL;
+            ALTER TABLE users DROP COLUMN feishuOpenId;
+          END IF;
+        END IF;
+
+        -- V5.6新增列(全部可空/有默认, 存在即跳过)
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='username') THEN
+          ALTER TABLE users ADD COLUMN username VARCHAR(100);
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='phone') THEN
+          ALTER TABLE users ADD COLUMN phone VARCHAR(50);
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='department') THEN
+          ALTER TABLE users ADD COLUMN department VARCHAR(100);
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='position') THEN
+          ALTER TABLE users ADD COLUMN position VARCHAR(100);
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='bio') THEN
+          ALTER TABLE users ADD COLUMN bio TEXT;
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='preferences') THEN
+          ALTER TABLE users ADD COLUMN preferences JSONB DEFAULT '{}';
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='last_login_at') THEN
+          ALTER TABLE users ADD COLUMN last_login_at TIMESTAMP;
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='login_count') THEN
+          ALTER TABLE users ADD COLUMN login_count INTEGER DEFAULT 0;
+        END IF;
+
+        -- username回填: email本地部分小写; 冲突追加数字后缀; 空保护
+        FOR r IN
+          SELECT id, email FROM users
+          WHERE username IS NULL OR username = ''
+        LOOP
+          DECLARE
+            base TEXT;
+            candidate TEXT;
+            i INTEGER := 0;
+          BEGIN
+            base := lower(split_part(r.email, '@', 1));
+            IF base IS NULL OR base = '' THEN base := 'user'; END IF;
+            candidate := base;
+            WHILE EXISTS (SELECT 1 FROM users WHERE username = candidate AND id <> r.id) LOOP
+              i := i + 1;
+              candidate := base || i::TEXT;
+            END LOOP;
+            UPDATE users SET username = candidate WHERE id = r.id;
+          END;
+        END LOOP;
+
+        -- username NOT NULL + 唯一 (索引名与008同文, 008重放自愈)
+        IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='username') THEN
+          EXECUTE 'ALTER TABLE users ALTER COLUMN username SET NOT NULL';
+          EXECUTE 'CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users (username)';
+        END IF;
+        EXECUTE 'CREATE INDEX IF NOT EXISTS idx_users_email ON users (email)';
+        EXECUTE 'CREATE INDEX IF NOT EXISTS idx_users_is_active ON users (is_active)';
+        EXECUTE 'CREATE INDEX IF NOT EXISTS idx_users_deleted_at ON users (deleted_at)';
+        EXECUTE 'CREATE INDEX IF NOT EXISTS idx_users_feishu_open_id ON users (feishu_open_id)';
+      END $$;
+    `);
+
+    // 3.6) comments表ALTER补齐V5.7期望列型 (PM裁定V5.7=本体; 保数据)
+    await queryRunner.query(`
+      DO $$
+      BEGIN
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='comments' AND column_name='mentions') THEN
+          ALTER TABLE comments ADD COLUMN mentions JSONB;
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'IDX_COMMENTS_TASK_ID') THEN
+          CREATE INDEX IDX_COMMENTS_TASK_ID ON comments (task_id);
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'IDX_COMMENTS_AUTHOR_ID') THEN
+          CREATE INDEX IDX_COMMENTS_AUTHOR_ID ON comments (author_id);
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM pg_indexes WHERE indexname = 'IDX_COMMENTS_CREATED_AT') THEN
+          CREATE INDEX IDX_COMMENTS_CREATED_AT ON comments (created_at);
+        END IF;
+      END $$;
+    `);
+
     // 4) legacy漂移列清理(QA C类③): tasks可能残留的重复漂移列
     await queryRunner.query(`
       DO $$

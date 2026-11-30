@@ -22,7 +22,7 @@ describe('JwtStrategy (V5 P2 - 跨平面JWT分流)', () => {
 
   it('should_resolve_normal_user_jwt_payload', async () => {
     authService.findById.mockResolvedValue({
-      id: 'u1', email: 'a@b.c', name: 'Admin', role: 'admin',
+      id: 'u1', email: 'a@b.c', displayName: 'Admin', role: 'admin',
     });
     const user = await strategy.validate({ sub: 'u1' });
     expect(user).toEqual({ id: 'u1', email: 'a@b.c', name: 'Admin', role: 'admin' });
