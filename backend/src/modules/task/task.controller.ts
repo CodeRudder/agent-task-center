@@ -154,7 +154,7 @@ export class TaskController {
     return this.taskService.updateStatus(
       id,
       dto.status,
-      req.user.id,
+      { id: req.user.id, role: req.user.role }, // TaskAccessSubject (P1: bare string made canAccessTask always-false)
       req.user.type || "user",
       dto.reason,
     );

@@ -270,6 +270,8 @@ export class TaskService {
         changedBy: subject.id,
         changedByType: userType as ChangedByType,
         reason,
+        // changed_at NOT NULL且库无默认值，自6f2167d起从未赋值(500潜伏)——显式赋值钉死
+        changedAt: new Date(),
       });
 
       // 5. 更新任务状态

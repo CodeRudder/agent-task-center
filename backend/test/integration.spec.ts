@@ -110,6 +110,37 @@ describe('Integration Tests', () => {
       expect(createdTaskId).toBeDefined();
     });
 
+    it('/tasks/:id/status (PATCH) - creator should update status (P1 wiring regression)', async () => {
+      // lesson#13 replay: service-level specs pass objects directly and cannot catch
+      // controller binding bugs; only HTTP-level tests can. Ref: td003-t1 live-fire #3.
+      if (!createdTaskId) return; // guard: only runs when create succeeded
+      await request(app.getHttpServer())
+        .patch(`/api/v1/tasks/${createdTaskId}/status`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ status: 'in_progress', reason: 'P1 wiring regression cover' })
+        .expect(200);
+    });
+
+    it('/tasks/:id/status (PATCH) - non-participant should get 403', async () => {
+      // lesson#13: controller binding covered at HTTP level; predicate fail-closed for outsiders
+      if (!createdTaskId) return;
+      const outsiderEmail = `outsider_${runId}@sprint.local`;
+      await request(app.getHttpServer())
+        .post('/api/v1/auth/register')
+        .send({ email: outsiderEmail, password: testPassword, name: 'Outsider' })
+        .expect(201);
+      const outsiderLogin = await request(app.getHttpServer())
+        .post('/api/v1/auth/login')
+        .send({ email: outsiderEmail, password: testPassword })
+        .expect(201);
+      const outsiderToken = outsiderLogin.body.data.accessToken;
+      await request(app.getHttpServer())
+        .patch(`/api/v1/tasks/${createdTaskId}/status`)
+        .set('Authorization', `Bearer ${outsiderToken}`)
+        .send({ status: 'done' })
+        .expect(403);
+    });
+
     it('/tasks/:id (DELETE) - creator should clean up own task', async () => {
       if (!createdTaskId) return; // guard: only runs when create succeeded
       await request(app.getHttpServer())
