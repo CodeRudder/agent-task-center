@@ -61,15 +61,15 @@ export class Agent {
   // ADR-002：仅存SHA-256哈希（高熵秘密不依赖慢哈希），不存明文，明文仅创建时展示一次
   @Column({ length: 255, unique: true, name: 'api_token_hash', nullable: true })
   @Index()
-  apiTokenHash: string;
+  apiTokenHash: string | null; // 撤销/过期清扫后置null (ADR-002)
 
   // Token格式 at_<keyId>_<secret> 中的 keyId（8字符），用于展示与溯源
   @Column({ length: 16, unique: true, name: 'token_key_id', nullable: true })
   @Index()
-  tokenKeyId: string;
+  tokenKeyId: string | null;
 
   @Column({ type: 'timestamp', name: 'api_token_expires_at', nullable: true })
-  apiTokenExpiresAt: Date;
+  apiTokenExpiresAt: Date | null;
 
   @Column({ type: 'timestamp', name: 'last_api_access_at', nullable: true })
   lastApiAccessAt: Date;
@@ -91,7 +91,7 @@ export class Agent {
 
   // V5集成(ADR-003功能面theirs): 历史统计关系
   @OneToMany(() => AgentStats, (stats) => stats.agent)
-  statsHistory: AgentStats[];
+  statistics: AgentStats[];
 
   @DeleteDateColumn()
   deletedAt: Date;

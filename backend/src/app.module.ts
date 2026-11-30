@@ -37,7 +37,8 @@ import { AppController } from './app.controller';
 // Config
 import { databaseConfig } from './config/database.config';
 import { redisConfig } from './config/redis.config';
-import { appConfig, jwtConfig } from './config/app.config';
+import { appConfig } from './config/app.config';
+import { jwtConfig } from './config/jwt.config';
 
 @Module({
   imports: [

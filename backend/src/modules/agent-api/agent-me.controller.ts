@@ -26,7 +26,7 @@ export class AgentMeController {
   ) {}
 
   @Get()
-  async me(@Request() req) {
+  async me(@Request() req: any) {
     const agent = await this.agentRepo.findOne({ where: { id: req.user.id } });
     if (!agent) return { success: false, error: { code: 'NOT_FOUND', message: 'Agent不存在' } };
     const stats = await this.statsRepo.findOne({ where: { agentId: agent.id } });
@@ -41,14 +41,14 @@ export class AgentMeController {
         role: agent.role,
         maxConcurrentTasks: agent.maxConcurrentTasks,
         lastApiAccessAt: agent.lastApiAccessAt,
-        load: stats ? { active: stats.activeTasks ?? 0, completed: stats.completedTasks ?? 0 } : null,
+        load: stats ? { total: stats.totalTasks ?? 0, completed: stats.completedTasks ?? 0 } : null,
         attachmentsStorageBytes: storageBytes,
       },
     };
   }
 
   @Patch('status')
-  async updateStatus(@Request() req, @Body() body: { status?: string }) {
+  async updateStatus(@Request() req: any, @Body() body: { status?: string }) {
     if (!body?.status || !(body.status in SELF_STATUS_MAP)) {
       return { success: false, error: { code: 'BAD_REQUEST', message: `status仅允许: ${Object.keys(SELF_STATUS_MAP).join('/')}` } };
     }

@@ -130,13 +130,14 @@ export class AgentsController {
   @Post(':id/api-token/regenerate')
   async regenerateApiToken(
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { expiresInDays?: number } = {},
   ): Promise<{
     success: boolean;
     data: { token: string; keyId: string; expiresAt: string | null };
     message: string;
     timestamp: string;
   }> {
-    const generated = await this.apiTokenService.regenerateApiToken(id);
+    const generated = await this.apiTokenService.regenerateApiToken(id, body?.expiresInDays);
     
     return {
       success: true,
@@ -145,7 +146,7 @@ export class AgentsController {
         keyId: generated.keyId,
         expiresAt: generated.expiresAt ? generated.expiresAt.toISOString() : null,
       },
-      message: 'API Token regenerated successfully (plaintext shown only once, default expiry 365d)',
+      message: `API Token regenerated successfully (plaintext shown only once, expiry ${body?.expiresInDays ?? 365}d)`,
       timestamp: new Date().toISOString(),
     };
   }

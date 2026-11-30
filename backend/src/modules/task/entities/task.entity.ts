@@ -87,20 +87,9 @@ export class Task {
   @JoinColumn({ name: 'assignee_id' })
   assignee: User;
 
-<<<<<<< HEAD
-  // 任务创建者（DB列 creator_id，Agent创建时记录Agent ID）
+  // 任务创建者（DB列 creator_id，Agent创建时记录Agent ID; TD-001: FK已删除,完整性在服务层）
   @Column({ name: 'creator_id' })
   creatorId: string;
-
-  @Column({ nullable: true })
-  parentId: string;
-=======
-  @Column({ name: 'creator_id' })
-  creatorId: string;
-
-  @ManyToOne(() => User)
-  @JoinColumn({ name: 'creator_id' })
-  creator: User;
 
   @OneToMany(() => Comment, (comment) => comment.task)
   comments: Comment[];
@@ -138,7 +127,6 @@ export class Task {
   @ManyToOne(() => Project, (project) => project.tasks)
   @JoinColumn({ name: 'project_id' })
   project: Project;
->>>>>>> origin/main
 
   @Column({ type: 'jsonb', nullable: true })
   metadata: Record<string, any> | null;

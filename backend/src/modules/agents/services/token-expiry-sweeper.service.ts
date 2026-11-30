@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectRepository } from '@nestjs/typeorm';
-import { LessThan, IsNotNull, Repository } from 'typeorm';
+import { LessThan, Not, IsNull, Repository } from 'typeorm';
 import { Agent } from '../entities/agent.entity';
 import { InjectRedis } from '@nestjs-modules/ioredis';
 import { Optional } from '@nestjs/common';
@@ -25,7 +25,7 @@ export class TokenExpirySweeperService {
   @Cron(CronExpression.EVERY_30_MINUTES)
   async sweep(): Promise<void> {
     const expired = await this.agentRepo.find({
-      where: { apiTokenExpiresAt: IsNotNull(), apiTokenHash: IsNotNull() as any },
+      where: { apiTokenExpiresAt: Not(IsNull()), apiTokenHash: Not(IsNull()) as any },
     });
     const now = Date.now();
     let n = 0;

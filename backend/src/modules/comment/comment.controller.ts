@@ -2,67 +2,79 @@ import {
   Controller,
   Get,
   Post,
-  Put,
   Body,
   Param,
-  Delete,
-  Request,
   Query,
+  Request,
+  UseGuards,
+  ParseUUIDPipe,
 } from '@nestjs/common';
-import { ApiTags, ApiBearerAuth, ApiOperation, ApiQuery } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiBearerAuth,
+  ApiOperation,
+  ApiResponse,
+} from '@nestjs/swagger';
 import { CommentService } from './comment.service';
-import { CreateCommentDto, UpdateCommentDto } from './dto/comment.dto';
-import { Comment } from './entities/comment.entity';
+import { CreateCommentDto, QueryCommentsDto } from './dto/comment.dto';
+import { ApiTokenGuard } from '../auth/guards/api-token.guard';
+import { PermissionsGuard } from '../auth/guards/permissions.guard';
+import { RequirePermissions } from '../auth/decorators/permissions.decorator';
 
 @ApiTags('comments')
 @ApiBearerAuth()
-@Controller('comments')
+@Controller('tasks')
+@UseGuards(ApiTokenGuard, PermissionsGuard)
 export class CommentController {
   constructor(private readonly commentService: CommentService) {}
 
-  // 创建评论
-  @Post()
-  @ApiOperation({ summary: '创建评论' })
-  async create(
-    @Request() req: any,
+  @Post(':taskId/comments')
+  @RequirePermissions('comment:create')
+  @ApiOperation({ summary: 'Add a comment to a task' })
+  @ApiResponse({ status: 201, description: '评论添加成功' })
+  @ApiResponse({ status: 401, description: '未授权' })
+  @ApiResponse({ status: 403, description: '权限不足' })
+  async addComment(
+    @Param('taskId', new ParseUUIDPipe()) taskId: string,
     @Body() createCommentDto: CreateCommentDto,
-  ): Promise<Comment> {
-    return await this.commentService.create(req.user.id, createCommentDto);
-  }
-
-  // 查询任务的评论列表
-  @Get('task/:taskId')
-  @ApiOperation({ summary: '查询任务的评论列表' })
-  @ApiQuery({ name: 'page', required: false, type: Number })
-  @ApiQuery({ name: 'pageSize', required: false, type: Number })
-  async findByTaskId(
-    @Param('taskId') taskId: string,
-    @Query('page') page: string = '1',
-    @Query('pageSize') pageSize: string = '20',
-  ) {
-    return await this.commentService.findByTaskId(
-      taskId,
-      parseInt(page, 10),
-      parseInt(pageSize, 10),
-    );
-  }
-
-  // 更新评论
-  @Put(':id')
-  @ApiOperation({ summary: '更新评论' })
-  async update(
     @Request() req: any,
-    @Param('id') id: string,
-    @Body() updateCommentDto: UpdateCommentDto,
-  ): Promise<Comment> {
-    return await this.commentService.update(req.user.id, id, updateCommentDto);
+  ) {
+    // Ensure taskId from URL matches taskId in body
+    createCommentDto.taskId = taskId;
+    
+    const comment = await this.commentService.create(
+      createCommentDto,
+      req.user.id,
+    );
+    
+    return {
+      success: true,
+      data: comment,
+      message: '评论添加成功',
+      timestamp: new Date().toISOString(),
+    };
   }
 
-  // 删除评论
-  @Delete(':id')
-  @ApiOperation({ summary: '删除评论' })
-  async remove(@Request() req: any, @Param('id') id: string) {
-    await this.commentService.remove(req.user.id, id);
-    return { message: '评论已删除' };
+  @Get(':taskId/comments')
+  @RequirePermissions('comment:read')
+  @ApiOperation({ summary: 'Get comments for a task' })
+  @ApiResponse({ status: 200, description: '返回评论列表' })
+  @ApiResponse({ status: 401, description: '未授权' })
+  @ApiResponse({ status: 403, description: '权限不足' })
+  async getComments(
+    @Param('taskId', new ParseUUIDPipe()) taskId: string,
+    @Query() query: QueryCommentsDto,
+    @Request() req: any,
+  ) {
+    const result = await this.commentService.findByTask(taskId, {
+      page: query.page,
+      pageSize: query.pageSize,
+    });
+
+    return {
+      success: true,
+      data: result,
+      timestamp: new Date().toISOString(),
+    };
   }
 }
