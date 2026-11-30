@@ -8,7 +8,13 @@ import { Repository } from 'typeorm';
 import { Agent } from '../agents/entities/agent.entity';
 import { AgentStats } from '../agents/entities/agent-stats.entity';
 
-const SELF_STATUS_ALLOWED = ['idle', 'busy', 'offline'];
+// PRD语义入参 -> entity枚举值(AgentStatus=ONLINE/OFFLINE/BUSY大写)
+// 防pg枚举违规500(Architect Review P1必修): 'idle'即非忙非离线的在线待命态
+const SELF_STATUS_MAP: Record<string, string> = {
+  idle: 'ONLINE',
+  busy: 'BUSY',
+  offline: 'OFFLINE',
+};
 
 @Controller('agent/me')
 @UseGuards(ApiTokenGuard, PermissionsGuard, AgentRateLimitGuard)
@@ -43,12 +49,12 @@ export class AgentMeController {
 
   @Patch('status')
   async updateStatus(@Request() req, @Body() body: { status?: string }) {
-    if (!body?.status || !SELF_STATUS_ALLOWED.includes(body.status)) {
-      return { success: false, error: { code: 'BAD_REQUEST', message: `status仅允许: ${SELF_STATUS_ALLOWED.join('/')}` } };
+    if (!body?.status || !(body.status in SELF_STATUS_MAP)) {
+      return { success: false, error: { code: 'BAD_REQUEST', message: `status仅允许: ${Object.keys(SELF_STATUS_MAP).join('/')}` } };
     }
     const agent = await this.agentRepo.findOne({ where: { id: req.user.id } });
     if (!agent) return { success: false, error: { code: 'NOT_FOUND', message: 'Agent不存在' } };
-    agent.status = body.status as any;
+    agent.status = SELF_STATUS_MAP[body.status] as any;
     await this.agentRepo.save(agent);
     return { success: true, data: { id: agent.id, status: agent.status }, message: '状态已更新' };
   }

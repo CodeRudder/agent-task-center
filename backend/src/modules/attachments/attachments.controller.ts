@@ -51,7 +51,7 @@ export class AttachmentsController {
     const f = await this.svc.download(taskId, attachmentId, req.user.id);
     res.setHeader('Content-Type', f.mime);
     res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(f.filename)}"`);
-    res.setHeader('X-Checksum-Sha256', '');
+    res.setHeader('X-Checksum-Sha256', f.checksumSha256);
     res.send(f.buffer);
   }
 }
