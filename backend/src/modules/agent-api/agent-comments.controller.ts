@@ -1,4 +1,5 @@
 import { Public } from '../../common/decorators/public.decorator';
+import { AgentRateLimitGuard } from '../../common/guards/agent-rate-limit.guard';
 import {
   Controller,
   Get,
@@ -24,7 +25,7 @@ import {
 @ApiBearerAuth()
 @Public()
 @Controller('agent/tasks')
-@UseGuards(ApiTokenGuard, PermissionsGuard)
+@UseGuards(ApiTokenGuard, PermissionsGuard, AgentRateLimitGuard)
 export class AgentCommentsController {
   constructor(
     private readonly commentService: CommentService,

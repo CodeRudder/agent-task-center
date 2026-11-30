@@ -1,4 +1,5 @@
 import { Public } from '../../common/decorators/public.decorator';
+import { AgentRateLimitGuard } from '../../common/guards/agent-rate-limit.guard';
 import {
   Controller,
   Get,
@@ -23,7 +24,7 @@ import {
 @ApiBearerAuth()
 @Public()
 @Controller('agent/notifications')
-@UseGuards(ApiTokenGuard, PermissionsGuard)
+@UseGuards(ApiTokenGuard, PermissionsGuard, AgentRateLimitGuard)
 export class AgentNotificationsController {
   constructor(private readonly notificationService: NotificationService) {}
 
