@@ -22,7 +22,10 @@
 - **G3 任务访问校验缺位(观察项→Architect升格安全线 2026-11-30 22:05)**: findByTaskId/POST 未校验请求者与任务的
   creator/assignee关系 — 任意认证用户可读任意任务评论(潜在跨任务信息暴露面)。
   **裁定走向**: 授权缺口非增强项(与guard P1同族), 独立成线挂TD-003双RBAC一并裁;
-  授权谓词必须对齐 task.service L135 既有 `creator∨assignee` 语义(admin超驰), 勿新造第二套;
+  授权谓词基准(dev1双证修订 22:08): `creator∨assignee` **仅存在于 live update()**
+  (services/task.service.ts L166 / dist L112, 容器考古同证); findOne/findAll/updateProgress/
+  updateStatus/findIncremental 全无校验 — QA勘误成立(读取无闸), Architect锚点成立但范围=update-only;
+  TD-003须先裁任务级访问模型目标语义(读/progress/status是否纳入), 评论再对齐;
   QA用例: agentA读agentB任务评论必须拒(跨平面+同平面跨任务双向)。
   **QA实证(22:06)**: userJWT直读admin私有任务=200全文+评论连泄 — 根因在任务面整体无对象级ACL
   (任务读取即开放, 评论系继承口径; L135谓词只护update不护read) — 升格为TD-003对象级ACL总案,
