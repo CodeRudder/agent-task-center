@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { APP_GUARD, APP_INTERCEPTOR, APP_FILTER } from '@nestjs/core';
+import { RedisModule } from '@nestjs-modules/ioredis';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 
 // Modules
@@ -27,6 +28,15 @@ import { jwtConfig } from './config/jwt.config';
 
 @Module({
   imports: [
+    RedisModule.forRootAsync({
+      useFactory: () => ({
+        type: 'single' as const,
+        url: `redis://${process.env.REDIS_HOST || 'localhost'}:${process.env.REDIS_PORT || '6379'}`,
+        maxRetriesPerRequest: 2,
+        lazyConnect: false,
+        enableOfflineQueue: false,
+      }),
+    }),
     // Configuration
     ConfigModule.forRoot({
       isGlobal: true,

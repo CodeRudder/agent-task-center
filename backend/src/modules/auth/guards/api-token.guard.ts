@@ -33,7 +33,7 @@ export class ApiTokenGuard implements CanActivate {
 
     if (token.startsWith(AGENT_TOKEN_PREFIX)) {
       // Agent API Token认证（ADR-002）
-      const payload = await this.apiTokenService.validateApiToken(token);
+      const payload = await this.apiTokenService.validateApiTokenCached(token);
       if (!payload) {
         throw new UnauthorizedException('Invalid API token');
       }

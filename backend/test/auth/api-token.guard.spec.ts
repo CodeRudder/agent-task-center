@@ -17,7 +17,7 @@ describe('ApiTokenGuard (V5 Sprint 1 - ADR-002)', () => {
         {
           provide: ApiTokenService,
           useValue: {
-            validateApiToken: jest.fn(),
+            validateApiTokenCached: jest.fn(),
           },
         },
         {
@@ -68,7 +68,7 @@ describe('ApiTokenGuard (V5 Sprint 1 - ADR-002)', () => {
         role: 'worker_agent',
       };
 
-      jest.spyOn(apiTokenService, 'validateApiToken').mockResolvedValue(mockPayload);
+      jest.spyOn(apiTokenService, 'validateApiTokenCached').mockResolvedValue(mockPayload);
       jest.spyOn(jwtService, 'sign').mockReturnValue('mock-jwt-token');
 
       const request: any = {
@@ -89,7 +89,7 @@ describe('ApiTokenGuard (V5 Sprint 1 - ADR-002)', () => {
     });
 
     it('should_reject_invalid_agent_token', async () => {
-      jest.spyOn(apiTokenService, 'validateApiToken').mockResolvedValue(null);
+      jest.spyOn(apiTokenService, 'validateApiTokenCached').mockResolvedValue(null);
 
       const context = {
         switchToHttp: () => ({
