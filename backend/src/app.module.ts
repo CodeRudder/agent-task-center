@@ -31,7 +31,10 @@ import { jwtConfig } from './config/jwt.config';
     RedisModule.forRootAsync({
       useFactory: () => ({
         type: 'single' as const,
-        url: `redis://${process.env.REDIS_HOST || 'localhost'}:${process.env.REDIS_PORT || '6379'}`,
+        host: process.env.REDIS_HOST || 'localhost',
+        port: Number(process.env.REDIS_PORT || 6379),
+        // PROD启用requirepass时注入REDIS_PASSWORD（TEST/DEV无密码直连）
+        ...(process.env.REDIS_PASSWORD ? { password: process.env.REDIS_PASSWORD } : {}),
         maxRetriesPerRequest: 2,
         lazyConnect: false,
         enableOfflineQueue: false,
