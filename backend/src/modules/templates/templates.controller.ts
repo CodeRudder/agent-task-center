@@ -1,4 +1,5 @@
 import {
+  UseGuards,
   Controller,
   Get,
   Post,
@@ -21,12 +22,16 @@ import {
 import { TaskTemplate } from './entities/task-template.entity';
 import { Task } from '../task/entities/task.entity';
 
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../../common/decorators/roles.decorator';
 @ApiTags('templates')
 @ApiBearerAuth()
 @Controller('templates')
 export class TemplatesController {
   constructor(private readonly templatesService: TemplatesService) {}
 
+  @UseGuards(RolesGuard)
+  @Roles('admin') // P1收紧: 共享数据写面admin限定
   @Post()
   @ApiOperation({ summary: 'Create a new task template' })
   @ApiResponse({ status: 201, description: 'Template created successfully' })
@@ -56,6 +61,8 @@ export class TemplatesController {
     return this.templatesService.findOne(id);
   }
 
+  @UseGuards(RolesGuard)
+  @Roles('admin') // P1收紧: 共享数据写面admin限定
   @Put(':id')
   @ApiOperation({ summary: 'Update template' })
   @ApiResponse({ status: 200, description: 'Template updated successfully' })
@@ -67,6 +74,8 @@ export class TemplatesController {
     return this.templatesService.update(id, updateTemplateDto);
   }
 
+  @UseGuards(RolesGuard)
+  @Roles('admin') // P1收紧: 共享数据写面admin限定
   @Delete(':id')
   @ApiOperation({ summary: 'Delete template' })
   @ApiResponse({ status: 200, description: 'Template deleted successfully' })

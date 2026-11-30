@@ -1,4 +1,5 @@
 import {
+  UseGuards,
   Controller,
   Get,
   Post,
@@ -13,11 +14,15 @@ import { CreateCategoryDto } from './dto/create-category.dto';
 import { UpdateCategoryDto } from './dto/update-category.dto';
 import { Category } from './entities/category.entity';
 
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../../common/decorators/roles.decorator';
 @ApiTags('categories')
 @Controller('categories')
 export class CategoryController {
   constructor(private readonly categoryService: CategoryService) {}
 
+  @UseGuards(RolesGuard)
+  @Roles('admin') // P1收紧: 共享数据写面admin限定
   @Post()
   @ApiOperation({ summary: '创建分类' })
   @ApiResponse({ status: 201, description: '分类创建成功', type: Category })
@@ -39,6 +44,8 @@ export class CategoryController {
     return this.categoryService.findOne(id);
   }
 
+  @UseGuards(RolesGuard)
+  @Roles('admin') // P1收紧: 共享数据写面admin限定
   @Patch(':id')
   @ApiOperation({ summary: '更新分类' })
   @ApiResponse({ status: 200, description: '分类更新成功', type: Category })
@@ -49,6 +56,8 @@ export class CategoryController {
     return this.categoryService.update(id, updateCategoryDto);
   }
 
+  @UseGuards(RolesGuard)
+  @Roles('admin') // P1收紧: 共享数据写面admin限定
   @Delete(':id')
   @ApiOperation({ summary: '删除分类' })
   @ApiResponse({ status: 204, description: '分类删除成功' })
