@@ -1,49 +1,48 @@
-import {
-  IsString,
-  IsOptional,
-  IsArray,
-  ValidateNested,
-  IsUUID,
-} from 'class-validator';
+import { IsString, IsUUID, IsNotEmpty, IsOptional, IsArray, MaxLength } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
-
-export class MentionDto {
-  @ApiProperty({ example: 'claw2-qa' })
-  @IsString()
-  userId: string;
-
-  @ApiPropertyOptional({ example: { start: 0, end: 10 } })
-  @IsOptional()
-  position?: {
-    start: number;
-    end: number;
-  };
-}
 
 export class CreateCommentDto {
-  @ApiProperty({ example: 'Completed code implementation, please review' })
-  @IsString()
-  content: string;
-
-  @ApiProperty({ example: 'task-uuid' })
+  @ApiProperty({ example: 'task-uuid-123', description: '任务ID' })
   @IsUUID()
+  @IsNotEmpty()
   taskId: string;
 
-  @ApiPropertyOptional({ type: [MentionDto] })
+  @ApiProperty({ example: 'This task needs more details', minLength: 1, maxLength: 2000 })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(2000, { message: '评论内容最多2000个字符' })
+  content: string;
+
+  @ApiPropertyOptional({ example: 'parent-comment-uuid-123', description: '父评论ID（支持评论回复）' })
+  @IsOptional()
+  @IsUUID()
+  parentId?: string;
+
+  @ApiPropertyOptional({ 
+    example: ['user-uuid-1', 'user-uuid-2'], 
+    description: '被@的用户ID列表',
+    type: [String]
+  })
   @IsOptional()
   @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => MentionDto)
-  mentions?: MentionDto[];
+  @IsUUID('4', { each: true })
+  mentions?: string[];
+
+  @ApiPropertyOptional({ 
+    example: ['user-uuid-1', 'user-uuid-2'], 
+    description: '需要通知的用户ID列表',
+    type: [String]
+  })
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  notifyUsers?: string[];
 }
 
-export class QueryCommentsDto {
-  @ApiPropertyOptional({ minimum: 1, default: 1 })
-  @IsOptional()
-  page?: number;
-
-  @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 20 })
-  @IsOptional()
-  pageSize?: number;
+export class UpdateCommentDto {
+  @ApiPropertyOptional({ example: 'Updated comment content', minLength: 1, maxLength: 2000 })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(2000, { message: '评论内容最多2000个字符' })
+  content: string;
 }

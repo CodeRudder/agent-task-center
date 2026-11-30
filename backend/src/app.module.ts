@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, NestModule, MiddlewareConsumer } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { APP_GUARD, APP_INTERCEPTOR, APP_FILTER } from '@nestjs/core';
@@ -9,39 +9,44 @@ import { UserPlaneThrottlerGuard } from './common/guards/user-plane-throttler.gu
 import { ApiAccessLogInterceptor } from './common/interceptors/api-access-log.interceptor';
 import { TokenExpirySweeperService } from './modules/agents/services/token-expiry-sweeper.service';
 
-// Modules
+// Modules (ADR-003集成: auth平面=ours, 功能平面=theirs)
 import { AuthModule } from './modules/auth/auth.module';
 import { UserModule } from './modules/user/user.module';
 import { TaskModule } from './modules/task/task.module';
 import { CommentModule } from './modules/comment/comment.module';
 import { AgentApiModule } from './modules/agent-api/agent-api.module';
 import { AttachmentsModule } from './modules/attachments/attachments.module';
+import { TagModule } from './modules/tag/tag.module';
+import { CategoryModule } from './modules/category/category.module';
+import { StatisticsModule } from './modules/statistics/statistics.module';
 import { NotificationModule } from './modules/notification/notification.module';
 import { AgentsModule } from './modules/agents/agents.module';
-import { TemplatesModule } from './modules/templates/templates.module';
+import { AdminModule } from './modules/admin/admin.module';
+import { VoteModule } from './modules/vote/vote.module';
+import { PermissionModule } from './modules/permission/permission.module';
+import { ProjectModule } from './modules/project/project.module';
 
 // Common
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
+import { XssFilterMiddleware } from './common/middleware/xss-filter.middleware';
+import { AppController } from './app.controller';
 
 // Config
 import { databaseConfig } from './config/database.config';
 import { redisConfig } from './config/redis.config';
-import { appConfig } from './config/app.config';
-import { jwtConfig } from './config/jwt.config';
+import { appConfig, jwtConfig } from './config/app.config';
 
 @Module({
   imports: [
+    // Redis认证缓存 (ADR-002; 嵌套options为2.x API要求, 扁平形状会静默失效)
     RedisModule.forRootAsync({
       useFactory: () => ({
-        // @nestjs-modules/ioredis 2.x要求嵌套options（扁平形状host/port会被忽略，
-        // 客户端落到默认127.0.0.1:6379——容器内不可达，缓存静默失效）
         type: 'single' as const,
         options: {
           host: process.env.REDIS_HOST || 'localhost',
           port: Number(process.env.REDIS_PORT || 6379),
-          // PROD启用requirepass时注入REDIS_PASSWORD（TEST/DEV无密码直连）
           ...(process.env.REDIS_PASSWORD ? { password: process.env.REDIS_PASSWORD } : {}),
           maxRetriesPerRequest: 2,
           lazyConnect: false,
@@ -49,6 +54,9 @@ import { jwtConfig } from './config/jwt.config';
         },
       }),
     }),
+
+    ScheduleModule.forRoot(),
+
     // Configuration
     ConfigModule.forRoot({
       isGlobal: true,
@@ -66,21 +74,20 @@ import { jwtConfig } from './config/jwt.config';
         username: configService.get<string>('database.username'),
         password: configService.get<string>('database.password'),
         database: configService.get<string>('database.database'),
+        migrations: [__dirname + '/database/migrations/*{.ts,.js}'],
         entities: [__dirname + '/**/*.entity{.ts,.js}'],
-        synchronize: false,
+        synchronize: false, // 禁用自动建表（BUG-V5-03/04教训：schema只走迁移文件）
         logging: configService.get<string>('NODE_ENV') === 'development',
         autoLoadEntities: true,
       }),
       inject: [ConfigService],
     }),
 
-    // Rate Limiting - 10 requests per minute
-    ScheduleModule.forRoot(),
-
+    // Rate Limiting (用户面全局基线, agent平面由UserPlaneThrottlerGuard豁免后自管)
     ThrottlerModule.forRoot([
       {
-        ttl: 60000, // 1 minute in milliseconds
-        limit: 10, // 10 requests per minute
+        ttl: 60000,
+        limit: 10,
       },
     ]),
 
@@ -89,40 +96,36 @@ import { jwtConfig } from './config/jwt.config';
     UserModule,
     TaskModule,
     CommentModule,
+    TagModule,
+    CategoryModule,
+    StatisticsModule,
     NotificationModule,
     AgentApiModule,
-  AttachmentsModule,
+    AttachmentsModule,
     AgentsModule,
-    TemplatesModule,
+    AdminModule,
+    VoteModule,
+    PermissionModule,
+    ProjectModule,
   ],
+  controllers: [AppController],
   providers: [
     // Global Filters
-    {
-      provide: APP_FILTER,
-      useClass: HttpExceptionFilter,
-    },
+    { provide: APP_FILTER, useClass: HttpExceptionFilter },
     // Global Interceptors
-    {
-      provide: APP_INTERCEPTOR,
-      useClass: TransformInterceptor,
-    },
+    { provide: APP_INTERCEPTOR, useClass: TransformInterceptor },
+    // Agent API access log (PRD 5.2, token-redacted)
+    { provide: APP_INTERCEPTOR, useClass: ApiAccessLogInterceptor },
     // Token expiry sweeper (V5 Sprint 2)
     TokenExpirySweeperService,
-    // Agent API access log (PRD 5.2, token-redacted)
-    {
-      provide: APP_INTERCEPTOR,
-      useClass: ApiAccessLogInterceptor,
-    },
     // Global Guards - JWT Authentication
-    {
-      provide: APP_GUARD,
-      useClass: JwtAuthGuard,
-    },
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
     // Global Guards - Rate Limiting (user plane only; agent-api has its own)
-    {
-      provide: APP_GUARD,
-      useClass: UserPlaneThrottlerGuard,
-    },
+    { provide: APP_GUARD, useClass: UserPlaneThrottlerGuard },
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(XssFilterMiddleware).forRoutes('*');
+  }
+}

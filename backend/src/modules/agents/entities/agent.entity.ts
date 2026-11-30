@@ -4,8 +4,11 @@ import {
   Column,
   CreateDateColumn,
   UpdateDateColumn,
+  DeleteDateColumn,
+  OneToMany,
   Index,
 } from 'typeorm';
+import { AgentStats } from './agent-stats.entity';
 
 export enum AgentStatus {
   ONLINE = 'ONLINE',
@@ -85,4 +88,11 @@ export class Agent {
 
   @UpdateDateColumn({ name: 'updated_at' })
   updatedAt: Date;
+
+  // V5集成(ADR-003功能面theirs): 历史统计关系
+  @OneToMany(() => AgentStats, (stats) => stats.agent)
+  statsHistory: AgentStats[];
+
+  @DeleteDateColumn()
+  deletedAt: Date;
 }
