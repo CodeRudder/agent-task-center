@@ -76,7 +76,7 @@ import { jwtConfig } from './config/jwt.config';
         username: configService.get<string>('database.username'),
         password: configService.get<string>('database.password'),
         database: configService.get<string>('database.database'),
-        migrations: [__dirname + '/database/migrations/*{.ts,.js}'],
+        migrations: [__dirname + '/database/migrations/*{.ts,.js}', __dirname + '/migrations/*{.ts,.js}'], // 双目录注册(bootstrap v3前置: src/migrations V5.4/5.6/5.7链纳入PROD migration:run)
         entities: [__dirname + '/**/*.entity{.ts,.js}'],
         synchronize: false, // 禁用自动建表（BUG-V5-03/04教训：schema只走迁移文件）
         logging: configService.get<string>('NODE_ENV') === 'development',
