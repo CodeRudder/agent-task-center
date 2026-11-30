@@ -49,13 +49,12 @@ export class AgentCommentsController {
       throw new ForbiddenException('只能对自己的任务添加评论');
     }
 
-    const comment = await this.commentService.create(
-      {
-        ...createCommentDto,
-        taskId,
-      },
-      req.user.id,
-    );
+    const comment = await this.commentService.create(req.user.id, {
+      ...createCommentDto,
+      // theirs CreateCommentDto.mentions = string[](username); agent面 MentionDto{userId} → 投影
+      mentions: createCommentDto.mentions?.map((m) => m.userId),
+      taskId,
+    }); // theirs签名(userId, dto)
 
     return {
       success: true,
@@ -81,7 +80,11 @@ export class AgentCommentsController {
       throw new ForbiddenException('只能查看自己任务的评论');
     }
 
-    const result = await this.commentService.findByTask(taskId, query);
+    const result = await this.commentService.findByTaskId(
+      taskId,
+      query.page ? Number(query.page) : 1,
+      query.pageSize ? Number(query.pageSize) : 20,
+    ); // theirs签名(taskId, page, pageSize)
 
     return {
       success: true,

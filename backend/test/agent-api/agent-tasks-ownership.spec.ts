@@ -19,7 +19,7 @@ describe('BUG-V5-02 所有权校验 (B打A任务必须HTTP 403)', () => {
   let controller: AgentTasksController;
   let commentsController: AgentCommentsController;
   const taskService = { findOne: jest.fn(), update: jest.fn(), updateProgress: jest.fn() };
-  const commentService = { create: jest.fn(), findByTask: jest.fn() };
+  const commentService = { create: jest.fn(), findByTaskId: jest.fn().mockResolvedValue({ total: 0, page: 1, pageSize: 20, comments: [] }) }; // theirs签名
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -68,7 +68,7 @@ describe('BUG-V5-02 所有权校验 (B打A任务必须HTTP 403)', () => {
   it('should_403_when_B_lists_comments_of_A_task', async () => {
     await expect(commentsController.getComments('task-1', {} as any, reqOf(AGENT_B)))
       .rejects.toThrow(ForbiddenException);
-    expect(commentService.findByTask).not.toHaveBeenCalled();
+    expect(commentService.findByTaskId).not.toHaveBeenCalled();
   });
 
   it('should_403_when_B_adds_comment_to_A_task', async () => {

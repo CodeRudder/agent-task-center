@@ -39,25 +39,16 @@ export class AgentNotificationsController {
   ) {
     const { type, unreadOnly, page = 1, pageSize = 20 } = query;
 
-    // 获取该Agent的通知
-    let notifications = await this.notificationService.getNotifications(
+    // theirs service: SQL级过滤+分页 (findAll)
+    const { items, total } = await this.notificationService.findAll(
       req.user.id,
-      pageSize * page, // 简化分页，实际应该用Redis的LRANGE优化
+      {
+        type,
+        status: unreadOnly ? 'unread' : undefined,
+        page,
+        pageSize,
+      } as any,
     );
-
-    // 过滤
-    if (type) {
-      notifications = notifications.filter((n) => n.type === type);
-    }
-
-    if (unreadOnly) {
-      notifications = notifications.filter((n) => !n.read);
-    }
-
-    // 分页
-    const total = notifications.length;
-    const startIndex = (page - 1) * pageSize;
-    const items = notifications.slice(startIndex, startIndex + pageSize);
 
     return {
       success: true,
@@ -85,23 +76,16 @@ export class AgentNotificationsController {
     const { notificationIds, markAll } = markReadDto;
 
     if (markAll) {
-      // 标记所有通知为已读
-      const notifications = await this.notificationService.getNotifications(req.user.id);
-      for (const notification of notifications) {
-        if (!notification.read) {
-          await this.notificationService.markAsRead(req.user.id, notification.id);
-        }
-      }
+      // theirs service: markAllAsRead 原子批量
+      await this.notificationService.markAllAsRead(req.user.id);
 
       return {
         success: true,
         message: '所有通知已标记为已读',
       };
     } else if (notificationIds && notificationIds.length > 0) {
-      // 标记指定通知为已读
-      for (const notificationId of notificationIds) {
-        await this.notificationService.markAsRead(req.user.id, notificationId);
-      }
+      // theirs签名: markAsRead(ids[], agentId)
+      await this.notificationService.markAsRead(notificationIds, req.user.id);
 
       return {
         success: true,

@@ -17,7 +17,7 @@ import { CreateNotificationDto, QueryNotificationDto, UpdateNotificationDto, Mar
 import { Notification } from './entities/notification.entity';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
-import { Permissions } from '../auth/decorators/permissions.decorator';
+import { RequirePermissions as Permissions } from '../auth/decorators/permissions.decorator'; // theirs面: 本仓decorator导出名为RequirePermissions
 
 @ApiTags('notifications')
 @ApiBearerAuth()

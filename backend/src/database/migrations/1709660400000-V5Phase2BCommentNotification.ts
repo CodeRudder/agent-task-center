@@ -54,25 +54,33 @@ export class V5Phase2BCommentNotification1709660400000 implements MigrationInter
     );
 
     // Add foreign keys for comments
-    await queryRunner.createForeignKey(
-      'comments',
-      new TableForeignKey({
-        columnNames: ['task_id'],
-        referencedColumnNames: ['id'],
-        referencedTableName: 'tasks',
-        onDelete: 'CASCADE',
-      }),
-    );
+    if (
+      (
+        await queryRunner.query(
+          `SELECT count(*)::int AS n FROM pg_constraint WHERE conrelid='comments'::regclass AND contype='f'`,
+        )
+      )[0].n === 0
+    ) {
+      await queryRunner.createForeignKey(
+        'comments',
+        new TableForeignKey({
+          columnNames: ['task_id'],
+          referencedColumnNames: ['id'],
+          referencedTableName: 'tasks',
+          onDelete: 'CASCADE',
+        }),
+      );
 
-    await queryRunner.createForeignKey(
-      'comments',
-      new TableForeignKey({
-        columnNames: ['author_id'],
-        referencedColumnNames: ['id'],
-        referencedTableName: 'users',
-        onDelete: 'CASCADE',
-      }),
-    );
+      await queryRunner.createForeignKey(
+        'comments',
+        new TableForeignKey({
+          columnNames: ['author_id'],
+          referencedColumnNames: ['id'],
+          referencedTableName: 'users',
+          onDelete: 'CASCADE',
+        }),
+      );
+    }
 
     // Add indexes for comments (仅当本迁移新建表时; 否则索引由归一链提供)
     if (!haveComments.includes('comments')) await queryRunner.createIndex(
@@ -150,16 +158,23 @@ export class V5Phase2BCommentNotification1709660400000 implements MigrationInter
       true,
     );
 
-    // Add foreign key for notifications
-    await queryRunner.createForeignKey(
-      'notifications',
-      new TableForeignKey({
-        columnNames: ['agent_id'],
-        referencedColumnNames: ['id'],
-        referencedTableName: 'agents',
-        onDelete: 'CASCADE',
-      }),
-    );
+    // Add foreign key for notifications (FK守卫: 同comments工艺)
+    const notifFks: string[] = (
+      await queryRunner.query(
+        `SELECT conname FROM pg_constraint WHERE conrelid='notifications'::regclass AND contype='f'`,
+      )
+    ).map((r: { conname: string }) => r.conname);
+    if (notifFks.length === 0) {
+      await queryRunner.createForeignKey(
+        'notifications',
+        new TableForeignKey({
+          columnNames: ['agent_id'],
+          referencedColumnNames: ['id'],
+          referencedTableName: 'agents',
+          onDelete: 'CASCADE',
+        }),
+      );
+    }
 
     // Add indexes for notifications
     if (!haveComments.includes('notifications')) await queryRunner.createIndex(
