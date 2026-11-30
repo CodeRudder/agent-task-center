@@ -84,20 +84,20 @@ export class AgentsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<{
     success: boolean;
-    data: { apiToken: string; expiresAt: string };
+    data: { token: string; keyId: string; expiresAt: string | null };
     message: string;
     timestamp: string;
   }> {
-    const apiToken = await this.apiTokenService.generateApiToken(id);
-    const agent = await this.agentsService.findOne(id);
+    const generated = await this.apiTokenService.generateApiToken(id);
     
     return {
       success: true,
       data: {
-        apiToken,
-        expiresAt: agent.apiTokenExpiresAt.toISOString(),
+        token: generated.token,
+        keyId: generated.keyId,
+        expiresAt: generated.expiresAt ? generated.expiresAt.toISOString() : null,
       },
-      message: 'API Token generated successfully',
+      message: 'API Token generated successfully (plaintext shown only once)',
       timestamp: new Date().toISOString(),
     };
   }
@@ -125,20 +125,20 @@ export class AgentsController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<{
     success: boolean;
-    data: { apiToken: string; expiresAt: string };
+    data: { token: string; keyId: string; expiresAt: string | null };
     message: string;
     timestamp: string;
   }> {
-    const apiToken = await this.apiTokenService.regenerateApiToken(id);
-    const agent = await this.agentsService.findOne(id);
+    const generated = await this.apiTokenService.regenerateApiToken(id);
     
     return {
       success: true,
       data: {
-        apiToken,
-        expiresAt: agent.apiTokenExpiresAt.toISOString(),
+        token: generated.token,
+        keyId: generated.keyId,
+        expiresAt: generated.expiresAt ? generated.expiresAt.toISOString() : null,
       },
-      message: 'API Token regenerated successfully',
+      message: 'API Token regenerated successfully (plaintext shown only once)',
       timestamp: new Date().toISOString(),
     };
   }

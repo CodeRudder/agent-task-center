@@ -1,7 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { v4 as uuidv4 } from 'uuid';
 import { Agent, AgentStatus } from './entities/agent.entity';
 import {
   CreateAgentDto,
@@ -23,7 +22,6 @@ export class AgentsService {
   async create(createAgentDto: CreateAgentDto): Promise<AgentResponseDto> {
     const agent = this.agentRepository.create({
       ...createAgentDto,
-      apiToken: `agent_${uuidv4()}`,
       status: AgentStatus.OFFLINE,
     });
 
@@ -103,7 +101,7 @@ export class AgentsService {
       type: agent.type,
       status: agent.status,
       maxConcurrentTasks: agent.maxConcurrentTasks,
-      apiToken: agent.apiToken,
+      tokenKeyId: agent.tokenKeyId,
       apiTokenExpiresAt: agent.apiTokenExpiresAt,
       lastApiAccessAt: agent.lastApiAccessAt,
       role: agent.role,

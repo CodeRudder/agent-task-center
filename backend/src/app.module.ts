@@ -9,6 +9,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { UserModule } from './modules/user/user.module';
 import { TaskModule } from './modules/task/task.module';
 import { CommentModule } from './modules/comment/comment.module';
+import { AgentApiModule } from './modules/agent-api/agent-api.module';
 import { NotificationModule } from './modules/notification/notification.module';
 import { AgentsModule } from './modules/agents/agents.module';
 import { TemplatesModule } from './modules/templates/templates.module';
@@ -65,6 +66,7 @@ import { jwtConfig } from './config/jwt.config';
     TaskModule,
     CommentModule,
     NotificationModule,
+    AgentApiModule,
     AgentsModule,
     TemplatesModule,
   ],

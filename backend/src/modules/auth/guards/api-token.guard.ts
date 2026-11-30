@@ -4,16 +4,21 @@ import {
   ExecutionContext,
   UnauthorizedException,
 } from '@nestjs/common';
-import { Reflector } from '@nestjs/core';
 import { ApiTokenService } from '../../agents/services/api-token.service';
 import { JwtService } from '@nestjs/jwt';
 
+const AGENT_TOKEN_PREFIX = 'at_';
+
+/**
+ * V5 Sprint 1 (ADR-002): 双通道认证守卫
+ * - Agent API Token（at_ 前缀）: SHA-256哈希 + 唯一索引O(1)校验
+ * - 用户JWT: 原有JWT校验
+ */
 @Injectable()
 export class ApiTokenGuard implements CanActivate {
   constructor(
     private readonly apiTokenService: ApiTokenService,
     private readonly jwtService: JwtService,
-    private readonly reflector: Reflector,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -26,15 +31,14 @@ export class ApiTokenGuard implements CanActivate {
 
     const token = authHeader.substring(7);
 
-    // 判断Token类型
-    if (token.startsWith('agt_')) {
-      // API Token认证
+    if (token.startsWith(AGENT_TOKEN_PREFIX)) {
+      // Agent API Token认证（ADR-002）
       const payload = await this.apiTokenService.validateApiToken(token);
       if (!payload) {
         throw new UnauthorizedException('Invalid API token');
       }
 
-      // 生成短期JWT
+      // 签发短期JWT（供token交换端点使用）
       const jwtToken = this.jwtService.sign({
         sub: `agent:${payload.agentId}`,
         type: 'agent_access',
@@ -42,7 +46,6 @@ export class ApiTokenGuard implements CanActivate {
         agentName: payload.agentName,
       });
 
-      // 注入Agent信息和JWT
       request.user = {
         id: payload.agentId,
         name: payload.agentName,
@@ -51,19 +54,21 @@ export class ApiTokenGuard implements CanActivate {
       request.jwtToken = jwtToken;
 
       return true;
-    } else {
-      // JWT认证
-      try {
-        const payload = this.jwtService.verify(token);
-        request.user = {
-          id: payload.sub.replace('agent:', ''),
-          name: payload.agentName,
-          role: payload.role,
-        };
-        return true;
-      } catch (error) {
-        throw new UnauthorizedException('Invalid JWT token');
-      }
+    }
+
+    // 用户JWT认证
+    try {
+      const payload = this.jwtService.verify(token);
+      request.user = {
+        id: payload.sub.startsWith('agent:')
+          ? payload.sub.replace('agent:', '')
+          : payload.sub,
+        name: payload.agentName,
+        role: payload.role,
+      };
+      return true;
+    } catch {
+      throw new UnauthorizedException('Invalid JWT token');
     }
   }
 }

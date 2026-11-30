@@ -64,6 +64,10 @@ export class Task {
   @JoinColumn({ name: 'assigneeId' })
   assignee: User;
 
+  // 任务创建者（DB列 creator_id，Agent创建时记录Agent ID）
+  @Column({ name: 'creator_id' })
+  creatorId: string;
+
   @Column({ nullable: true })
   parentId: string;
 

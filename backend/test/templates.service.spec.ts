@@ -42,6 +42,7 @@ describe('TemplatesService', () => {
     priority: TaskPriority.MEDIUM,
     progress: 0,
     templateId: mockTemplateId,
+    creatorId: mockUserId,
     template: null as any,
     dueDate: null,
     assigneeId: mockUserId,

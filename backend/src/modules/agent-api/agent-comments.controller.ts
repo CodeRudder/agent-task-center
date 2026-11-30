@@ -1,3 +1,4 @@
+import { Public } from '../../common/decorators/public.decorator';
 import {
   Controller,
   Get,
@@ -8,6 +9,7 @@ import {
   UseGuards,
   Request,
   ParseUUIDPipe,
+
 } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { ApiTokenGuard } from '../auth/guards/api-token.guard';
@@ -22,6 +24,7 @@ import {
 
 @ApiTags('agent/comments')
 @ApiBearerAuth()
+@Public()
 @Controller('agent/tasks')
 @UseGuards(ApiTokenGuard, PermissionsGuard)
 export class AgentCommentsController {

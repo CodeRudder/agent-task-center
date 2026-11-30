@@ -55,12 +55,15 @@ export class Agent {
   maxConcurrentTasks: number;
 
   // V5: API Token相关字段
-  @Column({ length: 255, unique: true, name: 'api_token', nullable: true })
-  @Index()
-  apiToken: string;
-
+  // ADR-002：仅存SHA-256哈希（高熵秘密不依赖慢哈希），不存明文，明文仅创建时展示一次
   @Column({ length: 255, unique: true, name: 'api_token_hash', nullable: true })
+  @Index()
   apiTokenHash: string;
+
+  // Token格式 at_<keyId>_<secret> 中的 keyId（8字符），用于展示与溯源
+  @Column({ length: 16, unique: true, name: 'token_key_id', nullable: true })
+  @Index()
+  tokenKeyId: string;
 
   @Column({ type: 'timestamp', name: 'api_token_expires_at', nullable: true })
   apiTokenExpiresAt: Date;

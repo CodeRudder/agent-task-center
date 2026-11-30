@@ -24,7 +24,8 @@ export class AgentResponseDto {
   maxConcurrentTasks: number;
   
   // V5: API Token相关字段
-  apiToken?: string;
+  /** keyId（8字符），用于展示与溯源；明文Token永不返回 */
+  tokenKeyId?: string;
   apiTokenExpiresAt?: Date;
   lastApiAccessAt?: Date;
   role?: AgentRole;

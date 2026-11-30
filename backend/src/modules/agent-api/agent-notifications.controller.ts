@@ -1,3 +1,4 @@
+import { Public } from '../../common/decorators/public.decorator';
 import {
   Controller,
   Get,
@@ -6,6 +7,7 @@ import {
   Query,
   UseGuards,
   Request,
+
 } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { ApiTokenGuard } from '../auth/guards/api-token.guard';
@@ -19,6 +21,7 @@ import {
 
 @ApiTags('agent/notifications')
 @ApiBearerAuth()
+@Public()
 @Controller('agent/notifications')
 @UseGuards(ApiTokenGuard, PermissionsGuard)
 export class AgentNotificationsController {

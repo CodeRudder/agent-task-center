@@ -16,6 +16,7 @@ export class TaskService {
   async create(createTaskDto: CreateTaskDto, userId: string): Promise<Task> {
     const task = this.taskRepository.create({
       ...createTaskDto,
+      creatorId: userId,
       assigneeId: createTaskDto.assigneeId || userId,
       dueDate: createTaskDto.dueDate ? new Date(createTaskDto.dueDate) : null,
     });
@@ -120,10 +121,7 @@ export class TaskService {
 
     // Use transaction for atomic update
     return this.dataSource.transaction(async (manager) => {
-      const task = await manager.findOne(Task, { 
-        where: { id },
-        relations: ['assignee'],
-      });
+      const task = await manager.findOne(Task, { where: { id } });
 
       if (!task) {
         throw new NotFoundException('Task not found');
@@ -150,10 +148,7 @@ export class TaskService {
   async complete(id: string, completeTaskDto: CompleteTaskDto, agentId?: string): Promise<Task> {
     // Use transaction for atomic update
     return this.dataSource.transaction(async (manager) => {
-      const task = await manager.findOne(Task, { 
-        where: { id },
-        relations: ['assignee'],
-      });
+      const task = await manager.findOne(Task, { where: { id } });
 
       if (!task) {
         throw new NotFoundException('Task not found');
