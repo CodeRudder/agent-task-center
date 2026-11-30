@@ -3,6 +3,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource, IsNull } from 'typeorm';
 import { Comment } from './entities/comment.entity';
 import { CommentMention } from './entities/comment-mention.entity';
+import { canAccessTask, TaskAccessSubject } from '../task/services/task-access';
+import { Task } from '../task/entities/task.entity';
 import { CommentHistory } from './entities/comment-history.entity';
 import { CreateCommentDto, UpdateCommentDto } from './dto/comment.dto';
 import { NotificationService } from '../notification/notification.service';
@@ -24,8 +26,18 @@ export class CommentService {
   ) {}
 
   // 创建评论
-  async create(userId: string, createCommentDto: CreateCommentDto): Promise<Comment> {
+  async create(subject: TaskAccessSubject, createCommentDto: CreateCommentDto): Promise<Comment> {
+    const userId = subject.id;
     const { taskId, content, parentId, mentions, notifyUsers } = createCommentDto;
+
+    // TD-003/T1: 评论写面同谓 — 无任务访问权者不得在任何任务下落评论
+    const targetTask = await this.dataSource.manager.findOne(Task, { where: { id: taskId } });
+    if (!targetTask) {
+      throw new NotFoundException('任务不存在');
+    }
+    if (!canAccessTask(subject, targetTask)) {
+      throw new ForbiddenException('无权在该任务下评论');
+    }
 
     // 自动解析@提及，合并前端传递的mentions
     const parsedMentions = this.parseMentions(content);

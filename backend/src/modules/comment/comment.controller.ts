@@ -27,7 +27,7 @@ export class CommentController {
     @Request() req: any,
     @Body() createCommentDto: CreateCommentDto,
   ): Promise<Comment> {
-    return await this.commentService.create(req.user.id, createCommentDto);
+    return await this.commentService.create({ id: req.user.id, role: req.user.role }, createCommentDto);
   }
 
   // 查询任务的评论列表

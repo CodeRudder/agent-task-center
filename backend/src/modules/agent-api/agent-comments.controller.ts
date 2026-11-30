@@ -49,7 +49,7 @@ export class AgentCommentsController {
       throw new ForbiddenException('只能对自己的任务添加评论');
     }
 
-    const comment = await this.commentService.create(req.user.id, {
+    const comment = await this.commentService.create({ id: req.user.id }, {
       ...createCommentDto,
       // theirs CreateCommentDto.mentions = string[](username); agent面 MentionDto{userId} → 投影
       mentions: createCommentDto.mentions?.map((m) => m.userId),

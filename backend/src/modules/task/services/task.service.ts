@@ -2,12 +2,14 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  ForbiddenException,
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository, DataSource } from "typeorm";
 import { Task, TaskStatus } from "../entities/task.entity";
 import { TaskStatusHistory, ChangedByType } from "../entities/task-status-history.entity";
 import { TaskStatusMachineService } from "./task-status-machine.service";
+import { canAccessTask, TaskAccessSubject } from "./task-access";
 import {
   CreateTaskDto,
   UpdateTaskDto,
@@ -150,9 +152,16 @@ export class TaskService {
   async update(
     id: string,
     updateTaskDto: UpdateTaskDto,
-    userId?: string,
+    subject?: TaskAccessSubject,
   ): Promise<Task> {
     const task = await this.findOne(id);
+
+    // TD-003/T1: 写面统一谓词(creator∨assignee∨admin) — 旧内联双轨撤除
+    if (subject && !canAccessTask(subject, task)) {
+      throw new ForbiddenException(
+        "You do not have permission to update this task",
+      );
+    }
 
     // 显式改派校验 (null=取消指派放行) — assertAssigneeExists
     if (
@@ -160,13 +169,6 @@ export class TaskService {
       updateTaskDto.assigneeId !== null
     ) {
       await this.assertAssigneeExists(updateTaskDto.assigneeId);
-    }
-
-    // Permission check: only creator or assignee can update
-    if (userId && task.creatorId !== userId && task.assigneeId !== userId) {
-      throw new BadRequestException(
-        "You do not have permission to update this task",
-      );
     }
 
     // Optimistic locking
@@ -187,6 +189,7 @@ export class TaskService {
   async updateProgress(
     id: string,
     updateProgressDto: UpdateProgressDto,
+    subject: TaskAccessSubject,
   ): Promise<Task> {
     const { progress } = updateProgressDto;
 
@@ -196,6 +199,13 @@ export class TaskService {
 
       if (!task) {
         throw new NotFoundException("Task not found");
+      }
+
+      // TD-003/T1: 写面统一谓词 — 进度改写非公共操作
+      if (!canAccessTask(subject, task)) {
+        throw new ForbiddenException(
+          "You do not have permission to update this task",
+        );
       }
 
       task.progress = progress;
@@ -217,7 +227,7 @@ export class TaskService {
   async updateStatus(
     taskId: string,
     newStatus: TaskStatus,
-    userId: string,
+    subject: TaskAccessSubject,
     userType: "user" | "agent" = "user",
     reason?: string,
   ): Promise<Task> {
@@ -231,6 +241,13 @@ export class TaskService {
 
       if (!task) {
         throw new NotFoundException("任务不存在");
+      }
+
+      // TD-003/T1: 写面统一谓词 — 状态改写非公共操作
+      if (!canAccessTask(subject, task)) {
+        throw new ForbiddenException(
+          "You do not have permission to update this task",
+        );
       }
 
       const oldStatus = task.status;
@@ -250,7 +267,7 @@ export class TaskService {
         taskId,
         oldStatus,
         newStatus,
-        changedBy: userId,
+        changedBy: subject.id,
         changedByType: userType as ChangedByType,
         reason,
       });

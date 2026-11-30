@@ -29,7 +29,7 @@ describe('CommentController (V5.7 theirs surface)', () => {
   it('should_delegate_create_with_userid_first_when_user_comments', async () => {
     const dto = { content: 'hello', taskId: 'task-uuid-1', mentions: ['qa'] } as any;
     await controller.create(req, dto);
-    expect(svc.create).toHaveBeenCalledWith('user-uuid-1', dto);
+    expect(svc.create).toHaveBeenCalledWith({ id: 'user-uuid-1' }, dto);
   });
 
   it('should_delegate_findbytaskid_with_parsed_pagination_when_querying_task_comments', async () => {

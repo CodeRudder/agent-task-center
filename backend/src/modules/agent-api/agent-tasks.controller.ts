@@ -112,7 +112,7 @@ export class AgentTasksController {
       throw new ForbiddenException('只能更新分配给自己的任务');
     }
 
-    const updatedTask = await this.taskService.updateProgress(id, updateProgressDto);
+    const updatedTask = await this.taskService.updateProgress(id, updateProgressDto, { id: req.user.id });
     
     return {
       success: true,
@@ -140,7 +140,7 @@ export class AgentTasksController {
     // 更新状态为 IN_PROGRESS
     const updatedTask = await this.taskService.update(id, {
       status: 'in_progress' as any,
-    });
+    }, { id: req.user.id });
 
     return {
       success: true,
@@ -170,7 +170,7 @@ export class AgentTasksController {
     const updatedTask = await this.taskService.update(id, {
       status: 'done' as any,
       progress: 100,
-    });
+    }, { id: req.user.id });
 
     // TODO: 可以将 completeTaskDto.result 和 attachments 保存到任务元数据或评论中
 

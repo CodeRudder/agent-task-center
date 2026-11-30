@@ -121,7 +121,7 @@ export class TaskController {
     @Body() updateTaskDto: UpdateTaskDto,
     @Request() req: any,
   ): Promise<Task> {
-    return this.taskService.update(id, updateTaskDto, req.user.id);
+    return this.taskService.update(id, updateTaskDto, { id: req.user.id, role: req.user.role });
   }
 
   @Patch(":id")
@@ -131,7 +131,7 @@ export class TaskController {
     @Body() updateTaskDto: UpdateTaskDto,
     @Request() req: any,
   ): Promise<Task> {
-    return this.taskService.update(id, updateTaskDto, req.user.id);
+    return this.taskService.update(id, updateTaskDto, { id: req.user.id, role: req.user.role });
   }
 
   @Patch(":id/progress")
@@ -139,8 +139,9 @@ export class TaskController {
   async updateProgress(
     @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
     @Body() updateProgressDto: UpdateProgressDto,
+    @Request() req: any,
   ): Promise<Task> {
-    return this.taskService.updateProgress(id, updateProgressDto);
+    return this.taskService.updateProgress(id, updateProgressDto, { id: req.user.id, role: req.user.role });
   }
 
   @Patch(":id/status")
@@ -220,7 +221,7 @@ export class TaskController {
     @Body() createCommentDto: any,
     @Request() req: any,
   ) {
-    return this.commentService.create(req.user.id, {
+    return this.commentService.create({ id: req.user.id, role: req.user.role }, {
       ...createCommentDto,
       taskId: id,
     });
