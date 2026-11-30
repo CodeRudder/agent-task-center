@@ -103,13 +103,13 @@ export class AttachmentsService {
     return this.repo.find({ where: { taskId }, order: { createdAt: 'DESC' } });
   }
 
-  async download(taskId: string, attachmentId: string, agentId: string): Promise<{ filename: string; mime: string; buffer: Buffer }> {
+  async download(taskId: string, attachmentId: string, agentId: string): Promise<{ filename: string; mime: string; checksumSha256: string; buffer: Buffer }> {
     await this.assertOwnership(taskId, agentId);
     const att = await this.repo.findOne({ where: { id: attachmentId, taskId } });
     if (!att) throw new NotFoundException('附件不存在');
     const full = join(STORAGE_ROOT, att.storagePath);
     if (!STORAGE_DIR_RE.test(att.storagePath) || !existsSync(full)) throw new NotFoundException('文件已丢失');
-    return { filename: att.filename, mime: att.mimeType, buffer: readFileSync(full) };
+    return { filename: att.filename, mime: att.mimeType, checksumSha256: att.checksumSha256, buffer: readFileSync(full) };
   }
 
   async agentUsage(agentId: string): Promise<number> {
