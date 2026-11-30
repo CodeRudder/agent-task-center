@@ -130,6 +130,7 @@ describe('TemplatesController', () => {
     it('should apply template and create task', async () => {
       const applyDto = { title: 'Custom Title' };
       const mockTask: Task = {
+      creatorId: 'creator-uuid',
         id: '123e4567-e89b-12d3-a456-426614174002',
         title: 'Custom Title',
         description: '',

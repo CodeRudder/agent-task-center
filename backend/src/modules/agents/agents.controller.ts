@@ -10,7 +10,11 @@ import {
   ParseUUIDPipe,
   HttpCode,
   HttpStatus,
+  UseGuards,
 } from '@nestjs/common';
+import { ApiBearerAuth } from '@nestjs/swagger';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../../common/decorators/roles.decorator';
 import { AgentsService } from './agents.service';
 import { ApiTokenService } from './services/api-token.service';
 import {
@@ -21,6 +25,9 @@ import {
   AgentListResponseDto,
 } from './dto';
 
+@ApiBearerAuth()
+@UseGuards(RolesGuard)
+@Roles('admin')
 @Controller('agents')
 export class AgentsController {
   constructor(

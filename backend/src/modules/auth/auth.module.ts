@@ -9,6 +9,7 @@ import { AgentAuthController } from './agent-auth.controller';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { LocalStrategy } from './strategies/local.strategy';
 import { ApiTokenGuard } from './guards/api-token.guard';
+import { RolesGuard } from './guards/roles.guard';
 import { PermissionsGuard } from './guards/permissions.guard';
 import { User } from '../user/entities/user.entity';
 import { AgentsModule } from '../agents/agents.module';
@@ -31,7 +32,7 @@ import { AgentsModule } from '../agents/agents.module';
     AgentsModule,
   ],
   controllers: [AuthController, AgentAuthController],
-  providers: [AuthService, JwtStrategy, LocalStrategy, ApiTokenGuard, PermissionsGuard],
-  exports: [AuthService, JwtModule, ApiTokenGuard, PermissionsGuard],
+  providers: [AuthService, JwtStrategy, LocalStrategy, ApiTokenGuard, PermissionsGuard, RolesGuard],
+  exports: [AuthService, JwtModule, ApiTokenGuard, PermissionsGuard, RolesGuard],
 })
 export class AuthModule {}
