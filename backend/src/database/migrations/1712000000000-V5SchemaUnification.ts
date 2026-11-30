@@ -78,28 +78,28 @@ export class V5SchemaUnification1712000000000 implements MigrationInterface {
         END IF;
         IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='isActive')
            AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='is_active') THEN
-          ALTER TABLE users RENAME COLUMN isActive TO is_active;
+          ALTER TABLE users RENAME COLUMN "isActive" TO is_active;
         END IF;
         IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='createdAt')
            AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='created_at') THEN
-          ALTER TABLE users RENAME COLUMN createdAt TO created_at;
+          ALTER TABLE users RENAME COLUMN "createdAt" TO created_at;
         END IF;
         IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='updatedAt')
            AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='updated_at') THEN
-          ALTER TABLE users RENAME COLUMN updatedAt TO updated_at;
+          ALTER TABLE users RENAME COLUMN "updatedAt" TO updated_at;
         END IF;
         IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='deletedAt')
            AND NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='deleted_at') THEN
-          ALTER TABLE users RENAME COLUMN deletedAt TO deleted_at;
+          ALTER TABLE users RENAME COLUMN "deletedAt" TO deleted_at;
         END IF;
 
         -- 双feishu列: feishuOpenId(旧)并入feishu_open_id(新, V5.6正名)后DROP旧列
         IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='feishuOpenId') THEN
           IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='feishu_open_id') THEN
-            ALTER TABLE users RENAME COLUMN feishuOpenId TO feishu_open_id;
+            ALTER TABLE users RENAME COLUMN "feishuOpenId" TO feishu_open_id;
           ELSE
-            UPDATE users SET feishu_open_id = COALESCE(feishu_open_id, feishuOpenId) WHERE feishu_open_id IS NULL AND feishuOpenId IS NOT NULL;
-            ALTER TABLE users DROP COLUMN feishuOpenId;
+            UPDATE users SET feishu_open_id = COALESCE(feishu_open_id, "feishuOpenId") WHERE feishu_open_id IS NULL AND "feishuOpenId" IS NOT NULL;
+            ALTER TABLE users DROP COLUMN "feishuOpenId";
           END IF;
         END IF;
 
