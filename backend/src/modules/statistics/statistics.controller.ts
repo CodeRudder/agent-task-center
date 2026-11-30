@@ -1,4 +1,4 @@
-import { Controller, Get, Query, Res } from '@nestjs/common';
+import { Controller, Get, Query, Res, Request } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { Response } from 'express';
 import { StatisticsService } from './statistics.service';
@@ -14,28 +14,41 @@ export class StatisticsController {
   @Get('tasks')
   @ApiOperation({ summary: '获取任务统计数据' })
   @ApiResponse({ status: 200, description: '返回任务统计数据', type: TaskStatisticsResponseDto })
-  getTaskStatistics(@Query() query: TaskStatisticsQueryDto): Promise<TaskStatisticsResponseDto> {
-    return this.statisticsService.getTaskStatistics(query);
+  getTaskStatistics(@Query() query: TaskStatisticsQueryDto, @Request() req: any): Promise<TaskStatisticsResponseDto> {
+    // TD-003/T2 ④裁定: 聚合口径跟随参与域（非admin=creator∨assignee，admin全量）
+    return this.statisticsService.getTaskStatistics(query, {
+      id: req?.user?.id,
+      role: req?.user?.role,
+    });
   }
 
   @Get('workload')
   @ApiOperation({ summary: '获取工作量统计数据' })
   @ApiResponse({ status: 200, description: '返回工作量统计数据', type: WorkloadStatisticsResponseDto })
-  getWorkloadStatistics(@Query() query: TaskStatisticsQueryDto): Promise<WorkloadStatisticsResponseDto> {
-    return this.statisticsService.getWorkloadStatistics(query);
+  getWorkloadStatistics(@Query() query: TaskStatisticsQueryDto, @Request() req: any): Promise<WorkloadStatisticsResponseDto> {
+    return this.statisticsService.getWorkloadStatistics(query, {
+      id: req?.user?.id,
+      role: req?.user?.role,
+    });
   }
 
   @Get('trends')
   @ApiOperation({ summary: '获取趋势分析数据' })
   @ApiResponse({ status: 200, description: '返回趋势分析数据', type: TrendAnalysisResponseDto })
-  getTrendAnalysis(@Query() query: TaskStatisticsQueryDto): Promise<TrendAnalysisResponseDto> {
-    return this.statisticsService.getTrendAnalysis(query);
+  getTrendAnalysis(@Query() query: TaskStatisticsQueryDto, @Request() req: any): Promise<TrendAnalysisResponseDto> {
+    return this.statisticsService.getTrendAnalysis(query, {
+      id: req?.user?.id,
+      role: req?.user?.role,
+    });
   }
 
   @Get('export/csv')
   @ApiOperation({ summary: '导出统计数据为CSV' })
-  async exportCsv(@Query() query: TaskStatisticsQueryDto, @Res() res: Response): Promise<void> {
-    const statistics = await this.statisticsService.getTaskStatistics(query);
+  async exportCsv(@Query() query: TaskStatisticsQueryDto, @Res() res: Response, @Request() req: any): Promise<void> {
+    const statistics = await this.statisticsService.getTaskStatistics(query, {
+      id: req?.user?.id,
+      role: req?.user?.role,
+    });
     
     const csvData = this.convertToCSV(statistics);
     

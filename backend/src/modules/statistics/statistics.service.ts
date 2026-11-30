@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between } from 'typeorm';
 import { Task } from '../task/entities/task.entity';
+import type { TaskAccessSubject } from '../task/services/task-access';
 import { 
   TaskStatisticsQueryDto, 
   TaskStatisticsResponseDto,
@@ -18,7 +19,24 @@ export class StatisticsService {
     private readonly taskRepository: Repository<Task>,
   ) {}
 
-  async getTaskStatistics(query: TaskStatisticsQueryDto): Promise<TaskStatisticsResponseDto> {
+  /**
+   * TD-003/T2 ④裁定: 聚合口径跟随参与域（Architect 2026-12-01 ruling）。
+   * 非 admin 仅聚合 creator∨assignee 行；admin 全量；不传 subject 零行为变化。
+   */
+  private applySubjectFilter(
+    queryBuilder: ReturnType<StatisticsService['taskRepository']['createQueryBuilder']>,
+    subject?: TaskAccessSubject,
+  ) {
+    if (subject && subject.id && subject.role !== 'admin') {
+      queryBuilder.andWhere(
+        '(task.creatorId = :subjectId OR task.assigneeId = :subjectId)',
+        { subjectId: subject.id },
+      );
+    }
+    return queryBuilder;
+  }
+
+  async getTaskStatistics(query: TaskStatisticsQueryDto, subject?: TaskAccessSubject): Promise<TaskStatisticsResponseDto> {
     const { startDate, endDate, userId, tagId, categoryId } = await this.parseQuery(query);
     
     const queryBuilder = this.taskRepository.createQueryBuilder('task');
@@ -26,6 +44,7 @@ export class StatisticsService {
     if (startDate && endDate) {
       queryBuilder.andWhere('task.createdAt BETWEEN :startDate AND :endDate', { startDate, endDate });
     }
+    this.applySubjectFilter(queryBuilder, subject);
     if (userId) {
       queryBuilder.andWhere('task.assigneeId = :userId', { userId });
     }
@@ -52,7 +71,7 @@ export class StatisticsService {
     };
   }
 
-  async getWorkloadStatistics(query: TaskStatisticsQueryDto): Promise<WorkloadStatisticsResponseDto> {
+  async getWorkloadStatistics(query: TaskStatisticsQueryDto, subject?: TaskAccessSubject): Promise<WorkloadStatisticsResponseDto> {
     const { startDate, endDate } = await this.parseQuery(query);
     
     const queryBuilder = this.taskRepository.createQueryBuilder('task')
@@ -61,6 +80,7 @@ export class StatisticsService {
     if (startDate && endDate) {
       queryBuilder.andWhere('task.createdAt BETWEEN :startDate AND :endDate', { startDate, endDate });
     }
+    this.applySubjectFilter(queryBuilder, subject);
 
     const tasks = await queryBuilder.getMany();
 
@@ -103,7 +123,7 @@ export class StatisticsService {
     return { users, totalTasks, totalCompleted, averageCompletionRate };
   }
 
-  async getTrendAnalysis(query: TaskStatisticsQueryDto): Promise<TrendAnalysisResponseDto> {
+  async getTrendAnalysis(query: TaskStatisticsQueryDto, subject?: TaskAccessSubject): Promise<TrendAnalysisResponseDto> {
     const { startDate, endDate } = await this.parseQuery(query);
     
     const queryBuilder = this.taskRepository.createQueryBuilder('task');
@@ -111,6 +131,7 @@ export class StatisticsService {
     if (startDate && endDate) {
       queryBuilder.andWhere('task.createdAt BETWEEN :startDate AND :endDate', { startDate, endDate });
     }
+    this.applySubjectFilter(queryBuilder, subject);
 
     const tasks = await queryBuilder.getMany();
 
