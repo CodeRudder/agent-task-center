@@ -1,8 +1,10 @@
 import { Controller, Post, Body, UseGuards, Get, Request } from '@nestjs/common';
 import { ApiTokenGuard } from './guards/api-token.guard';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { Public } from '../../common/decorators/public.decorator';
 
 @ApiTags('Agent Authentication')
+@Public()
 @Controller('auth/agent')
 export class AgentAuthController {
   @Post('token')

@@ -10,9 +10,10 @@ import { JwtService } from '@nestjs/jwt';
 const AGENT_TOKEN_PREFIX = 'at_';
 
 /**
- * V5 Sprint 1 (ADR-002): 双通道认证守卫
+ * V5 Sprint 2 (ADR-002收严, Architect 20:51裁定): 严格单模守卫
  * - Agent API Token（at_ 前缀）: SHA-256哈希 + 唯一索引O(1)校验
- * - 用户JWT: 原有JWT校验
+ * - agent_access短JWT（/auth/agent/token签发, m2m流）: 仅此形放行
+ * - 用户JWT: 一律401 — agent平面零用户面消费者(TC-AUTH-015, intruder-write P1)
  */
 @Injectable()
 export class ApiTokenGuard implements CanActivate {
@@ -56,18 +57,20 @@ export class ApiTokenGuard implements CanActivate {
       return true;
     }
 
-    // 用户JWT认证
+    // 仅agent_access形短JWT可入agent面(m2m); 用户JWT严格401 (Sprint 2收严)
     try {
       const payload = this.jwtService.verify(token);
+      if (payload?.type !== 'agent_access' || !payload.sub?.startsWith('agent:')) {
+        throw new UnauthorizedException('User tokens are not valid on the agent API');
+      }
       request.user = {
-        id: payload.sub.startsWith('agent:')
-          ? payload.sub.replace('agent:', '')
-          : payload.sub,
+        id: payload.sub.slice('agent:'.length),
         name: payload.agentName,
         role: payload.role,
       };
       return true;
-    } catch {
+    } catch (err) {
+      if (err instanceof UnauthorizedException) throw err;
       throw new UnauthorizedException('Invalid JWT token');
     }
   }

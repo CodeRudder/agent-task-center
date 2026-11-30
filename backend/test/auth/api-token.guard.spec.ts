@@ -41,6 +41,14 @@ describe('ApiTokenGuard (V5 Sprint 1 - ADR-002)', () => {
   });
 
   describe('canActivate', () => {
+    const createCtx = (authHeader: string) => {
+      const request: any = { headers: { authorization: authHeader } };
+      return {
+        request,
+        switchToHttp: () => ({ getRequest: () => request }),
+      } as any;
+    };
+
     it('should_reject_request_without_authorization_header', async () => {
       const context = {
         switchToHttp: () => ({
@@ -102,18 +110,29 @@ describe('ApiTokenGuard (V5 Sprint 1 - ADR-002)', () => {
       await expect(guard.canActivate(context)).rejects.toThrow(UnauthorizedException);
     });
 
-    it('should_authenticate_valid_jwt_token', async () => {
+    it('should_reject_user_jwt_with_401_strict_single_mode', async () => {
+      // Sprint 2 ADR-002收严: 用户JWT打agent面=401(TC-AUTH-015/intruder-write P1)
+      jest.spyOn(jwtService, 'verify').mockReturnValue({ sub: 'user-uuid-1', role: 'user' });
+      const ctx = createCtx('Bearer some-user-jwt');
+      await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('should_authenticate_agent_access_shaped_jwt', async () => {
+      jest.spyOn(jwtService, 'verify').mockReturnValue({
+        sub: 'agent:uuid-9', agentName: 'J', role: 'worker_agent', type: 'agent_access',
+      });
+      const ctx = createCtx('Bearer short-lived-agent-jwt');
+      await expect(guard.canActivate(ctx)).resolves.toBe(true);
+      expect(ctx.request.user.id).toBe('uuid-9');
+    });
+
+    it('should_reject_agent_shaped_jwt_missing_type_field', async () => {
       jest
         .spyOn(jwtService, 'verify')
         .mockReturnValue({ sub: 'agent:uuid-9', agentName: 'J', role: 'worker_agent' });
 
-      const request: any = { headers: { authorization: 'Bearer some.jwt.token' } };
-      const context = {
-        switchToHttp: () => ({ getRequest: () => request }),
-      } as any;
-
-      expect(await guard.canActivate(context)).toBe(true);
-      expect(request.user).toEqual({ id: 'uuid-9', name: 'J', role: 'worker_agent' });
+      const ctx = createCtx('Bearer some.jwt.token');
+      await expect(guard.canActivate(ctx)).rejects.toThrow(UnauthorizedException);
     });
 
     it('should_reject_invalid_jwt_token', async () => {
