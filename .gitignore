@@ -45,3 +45,7 @@ temp/
 
 # Docker
 docker-compose.override.yml
+coverage/
+*.backup
+node_modules/
+dist/

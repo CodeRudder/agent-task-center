@@ -3,7 +3,7 @@ import {
   IsEnum,
   IsOptional,
   IsNumber,
-  IsInt,
+  IsIn,
   MaxLength,
   Min,
   Max,
@@ -25,11 +25,9 @@ export class CreateAgentDto {
   @IsOptional()
   maxConcurrentTasks?: number;
 
-  /** Dev2契约(V5 Sprint2 P2): 签发策略字段。create不返回明文Token(显式签发链路),
-   *  此值作为后续 POST /agents/:id/api-token/regenerate 的默认有效期输入。 */
+  /** Dev2契约(V5 Sprint2 P2, Architect裁定): 签发有效期仅允许离散档{7,30,90}
+   *  (前端单选对齐); undefined=默认365d档。create不返回明文Token(显式签发链路)。 */
   @IsOptional()
-  @IsInt()
-  @Min(1)
-  @Max(365)
+  @IsIn([7, 30, 90])
   expiresInDays?: number;
 }

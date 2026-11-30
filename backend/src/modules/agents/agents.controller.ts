@@ -89,14 +89,17 @@ export class AgentsController {
   @Post(':id/api-token')
   async generateApiToken(
     @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: { expiresInDays?: number } = {},
   ): Promise<{
     success: boolean;
     data: { token: string; keyId: string; expiresAt: string | null };
     message: string;
     timestamp: string;
   }> {
-    const generated = await this.apiTokenService.generateApiToken(id);
-    
+    if (body?.expiresInDays !== undefined && ![7, 30, 90].includes(body.expiresInDays)) {
+      return { success: false, error: { code: 'BAD_REQUEST', message: 'expiresInDays仅允许: 7/30/90' } };
+    }
+    const generated = await this.apiTokenService.generateApiToken(id, body?.expiresInDays);
     return {
       success: true,
       data: {
@@ -104,7 +107,7 @@ export class AgentsController {
         keyId: generated.keyId,
         expiresAt: generated.expiresAt ? generated.expiresAt.toISOString() : null,
       },
-      message: 'API Token generated successfully (plaintext shown only once, default expiry 365d)',
+      message: `API Token generated successfully (plaintext shown only once, expiry ${body?.expiresInDays ?? 365}d)`,
       timestamp: new Date().toISOString(),
     };
   }
@@ -137,6 +140,9 @@ export class AgentsController {
     message: string;
     timestamp: string;
   }> {
+    if (body?.expiresInDays !== undefined && ![7, 30, 90].includes(body.expiresInDays)) {
+      return { success: false, error: { code: 'BAD_REQUEST', message: 'expiresInDays仅允许: 7/30/90' } };
+    }
     const generated = await this.apiTokenService.regenerateApiToken(id, body?.expiresInDays);
     
     return {
