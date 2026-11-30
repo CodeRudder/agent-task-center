@@ -13,11 +13,13 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { Response } from 'express';
+import { Public } from '../../common/decorators/public.decorator';
 import { ApiTokenGuard } from '../auth/guards/api-token.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { AgentRateLimitGuard } from '../../common/guards/agent-rate-limit.guard';
 import { AttachmentsService } from './attachments.service';
 
+@Public()
 @Controller('agent/tasks/:taskId/attachments')
 @UseGuards(ApiTokenGuard, PermissionsGuard, AgentRateLimitGuard)
 export class AttachmentsController {

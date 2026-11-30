@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Patch, Request, UseGuards } from '@nestjs/common';
+import { Public } from '../../common/decorators/public.decorator';
 import { ApiTokenGuard } from '../auth/guards/api-token.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { AgentRateLimitGuard } from '../../common/guards/agent-rate-limit.guard';
@@ -16,6 +17,7 @@ const SELF_STATUS_MAP: Record<string, string> = {
   offline: 'OFFLINE',
 };
 
+@Public()
 @Controller('agent/me')
 @UseGuards(ApiTokenGuard, PermissionsGuard, AgentRateLimitGuard)
 export class AgentMeController {
