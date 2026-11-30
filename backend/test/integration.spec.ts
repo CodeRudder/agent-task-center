@@ -22,7 +22,7 @@ describe('Integration Tests', () => {
   describe('Health Check', () => {
     it('/ (GET) - should return health status', () => {
       return request(app.getHttpServer())
-        .get('/')
+        .get('/api/v1/health') // spec路径债修正(Architect aa3ba88复验): app全局前缀api/v1
         .expect(200)
         .expect((res) => {
           expect(res.body).toBeDefined();
@@ -33,7 +33,7 @@ describe('Integration Tests', () => {
   describe('Auth Endpoints', () => {
     it('/auth/register (POST) - should register new user', () => {
       return request(app.getHttpServer())
-        .post('/auth/register')
+        .post('/api/v1/auth/register')
         .send({
           username: 'testuser',
           email: 'test@example.com',
@@ -44,7 +44,7 @@ describe('Integration Tests', () => {
 
     it('/auth/login (POST) - should login user', () => {
       return request(app.getHttpServer())
-        .post('/auth/login')
+        .post('/api/v1/auth/login')
         .send({
           username: 'testuser',
           password: 'Test123!@#',
@@ -56,13 +56,13 @@ describe('Integration Tests', () => {
   describe('Task Endpoints', () => {
     it('/tasks (GET) - should return tasks list', () => {
       return request(app.getHttpServer())
-        .get('/tasks')
+        .get('/api/v1/tasks')
         .expect(200);
     });
 
     it('/tasks (POST) - should create task', () => {
       return request(app.getHttpServer())
-        .post('/tasks')
+        .post('/api/v1/tasks')
         .send({
           title: 'New Task',
           description: 'Task description',
