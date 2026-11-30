@@ -32,8 +32,25 @@ describe('AgentMeController status mapping (should_xxx_when_xxx)', () => {
   });
 
   it('should_reject_unknown_status_without_write', async () => {
-    const r = await ctrl.updateStatus({ user: { id: 'a1' } } as any, { status: 'online' });
-    expect(r.success).toBe(false);
+    // P3(backlog#3a): 拒绝路径400化 - 控制器抛BadRequestException(全局过滤器→HTTP 400)
+    await expect(
+      ctrl.updateStatus({ user: { id: 'a1' } } as any, { status: 'online' }),
+    ).rejects.toThrow('status仅允许: idle/busy/offline');
+    expect(repo.save).not.toHaveBeenCalled();
+  });
+
+  it('should_reject_empty_status_with_400_when_body_missing', async () => {
+    await expect(
+      ctrl.updateStatus({ user: { id: 'a1' } } as any, {} as any),
+    ).rejects.toThrow('status仅允许');
+    expect(repo.save).not.toHaveBeenCalled();
+  });
+
+  it('should_reject_with_404_when_agent_not_found', async () => {
+    repo.findOne.mockResolvedValueOnce(null);
+    await expect(
+      ctrl.updateStatus({ user: { id: 'ghost' } } as any, { status: 'idle' }),
+    ).rejects.toThrow('Agent不存在');
     expect(repo.save).not.toHaveBeenCalled();
   });
 });
