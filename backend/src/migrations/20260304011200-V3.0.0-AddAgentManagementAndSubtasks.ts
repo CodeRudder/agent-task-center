@@ -36,6 +36,9 @@ export class AddAgentManagementAndSubtasks1709481600000 implements MigrationInte
       ALTER TABLE tasks ADD COLUMN IF NOT EXISTS deleted_at timestamptz NULL;
     `);
     await queryRunner.query(`
+      ALTER TABLE tasks ADD COLUMN IF NOT EXISTS started_at timestamp NULL;
+    `);
+    await queryRunner.query(`
       ALTER TABLE tasks
       ADD COLUMN IF NOT EXISTS parent_id UUID REFERENCES tasks(id) ON DELETE CASCADE,
       ADD COLUMN IF NOT EXISTS level INTEGER DEFAULT 1 CHECK (level >= 1 AND level <= 5),
@@ -338,15 +341,15 @@ export class AddAgentManagementAndSubtasks1709481600000 implements MigrationInte
         
         -- 基础统计
         COUNT(*) as total_tasks,
-        COUNT(*) FILTER (WHERE status = 'pending') as pending_tasks,
+        COUNT(*) FILTER (WHERE status = 'todo') as pending_tasks, -- 终态词汇(fail=stop #6)
         COUNT(*) FILTER (WHERE status = 'in_progress') as in_progress_tasks,
-        COUNT(*) FILTER (WHERE status = 'completed') as completed_tasks,
-        COUNT(*) FILTER (WHERE status = 'accepted') as accepted_tasks,
-        COUNT(*) FILTER (WHERE status = 'rejected') as rejected_tasks,
+        COUNT(*) FILTER (WHERE status = 'done') as completed_tasks,
+        COUNT(*) FILTER (WHERE status IN ('review','done')) as accepted_tasks,
+        COUNT(*) FILTER (WHERE status = 'blocked') as rejected_tasks,
         
         -- 延期统计
         COUNT(*) FILTER (
-          WHERE status NOT IN ('accepted', 'rejected') 
+          WHERE status NOT IN ('done', 'blocked') 
             AND deadline < NOW()
         ) as overdue_tasks,
         
@@ -358,18 +361,10 @@ export class AddAgentManagementAndSubtasks1709481600000 implements MigrationInte
         
         -- 完成率
         ROUND(
-          COUNT(*) FILTER (WHERE status IN ('completed', 'accepted'))::DECIMAL / 
+          COUNT(*) FILTER (WHERE status = 'done')::DECIMAL / 
           NULLIF(COUNT(*), 0) * 100, 
           2
         ) as completion_rate,
-        
-        -- 平均完成时间（天）
-        ROUND(
-          AVG(
-            EXTRACT(EPOCH FROM (completed_at - started_at)) / 86400
-          ) FILTER (WHERE status IN ('completed', 'accepted'))::DECIMAL,
-          2
-        ) as avg_completion_days
       FROM tasks
       WHERE deleted_at IS NULL
         AND parent_id IS NULL  -- 只统计根任务
