@@ -7,7 +7,7 @@ import { ForbiddenException } from '@nestjs/common';
 import { AgentTasksController } from '../../src/modules/agent-api/agent-tasks.controller';
 import { ApiTokenGuard } from '../../src/modules/auth/guards/api-token.guard';
 import { PermissionsGuard } from '../../src/modules/auth/guards/permissions.guard';
-import { TaskService } from '../../src/modules/task/task.service';
+import { TaskService } from '../../src/modules/task/services/task.service'; // theirs正身(controller同源)
 import { CommentService } from '../../src/modules/comment/comment.service';
 import { AgentCommentsController } from '../../src/modules/agent-api/agent-comments.controller';
 

@@ -15,7 +15,7 @@ import { ApiTokenGuard } from '../auth/guards/api-token.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { RequirePermissions } from '../auth/decorators/permissions.decorator';
 import { CommentService } from '../comment/comment.service';
-import { TaskService } from '../task/task.service';
+import { TaskService } from '../task/services/task.service'; // theirs正身
 import {
   CreateAgentCommentDto,
   QueryAgentCommentsDto,

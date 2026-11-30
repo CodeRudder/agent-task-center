@@ -7,6 +7,8 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { ScheduleModule } from '@nestjs/schedule';
 import { UserPlaneThrottlerGuard } from './common/guards/user-plane-throttler.guard';
 import { ApiAccessLogInterceptor } from './common/interceptors/api-access-log.interceptor';
+import { ApiAccessLog } from './modules/agents/entities/api-access-log.entity';
+import { Agent } from './modules/agents/entities/agent.entity';
 import { TokenExpirySweeperService } from './modules/agents/services/token-expiry-sweeper.service';
 
 // Modules (ADR-003集成: auth平面=ours, 功能平面=theirs)
@@ -67,6 +69,7 @@ import { jwtConfig } from './config/jwt.config';
     }),
 
     // Database
+    TypeOrmModule.forFeature([ApiAccessLog, Agent]), // APP_INTERCEPTOR(全局拦截器)挂AppModule上下文, 需在此注册其Repository
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       useFactory: (configService: ConfigService) => ({

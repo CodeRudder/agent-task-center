@@ -15,7 +15,7 @@ import { ApiTags, ApiBearerAuth, ApiOperation, ApiResponse } from '@nestjs/swagg
 import { ApiTokenGuard } from '../auth/guards/api-token.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { RequirePermissions } from '../auth/decorators/permissions.decorator';
-import { TaskService } from '../task/task.service';
+import { TaskService } from '../task/services/task.service'; // theirs重构正身(task.module providers/export同源)
 import {
   CreateAgentTaskDto,
   UpdateProgressDto,

@@ -213,21 +213,6 @@ export class TaskController {
     return this.taskService.remove(id);
   }
 
-  // 评论相关路由
-  @Get(':id/comments')
-  @ApiOperation({ summary: 'Get comments for a task' })
-  async getComments(
-    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
-    @Query('page') page?: number,
-    @Query('pageSize') pageSize?: number,
-  ) {
-    return this.commentService.findByTaskId(
-      id,
-      page ? Number(page) : 1,
-      pageSize ? Number(pageSize) : 20,
-    );
-  }
-
   @Post(':id/comments')
   @ApiOperation({ summary: 'Create a comment for a task' })
   async createComment(
