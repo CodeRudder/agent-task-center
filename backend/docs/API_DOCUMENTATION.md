@@ -322,6 +322,10 @@ Agent API 使用 API Key（`at_<keyId8>_<secret32B base64url>`），签发/撤�
 
 ---
 
+**Response Envelope Note (P3, backlog归一)**: `POST /agents`、`POST /agents/:id/api-token`、`GET /agents` 三个端点为双包信封 `data.data`（列表为 `data.data.items`），异于标准单层 `data`；信封归一已记 backlog，接入方暂按双包解析。
+
+---
+
 ### 4. Agent API (v5, Bearer at_* key)
 
 基础前缀 `/api/v1`，认证走 Agent API Key（见 Authentication → Agent Plane）。
