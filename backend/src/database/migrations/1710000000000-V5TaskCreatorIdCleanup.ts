@@ -46,7 +46,7 @@ export class V5TaskCreatorIdCleanup1710000000000 implements MigrationInterface {
 
     // 4. agent-api访问日志表 (dev有TEST缺, 建表幂等)
     await queryRunner.query(`CREATE TABLE IF NOT EXISTS api_access_logs (
-      id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
+      id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
       agent_id varchar(100) NOT NULL,
       endpoint varchar(255) NOT NULL,
       method varchar(10) NOT NULL,

@@ -1,11 +1,9 @@
 -- PROD 全量 bootstrap schema (BUG-V5-03/04审计产物, 2026-11-30 v2)
 -- 基准: agent_task_test, 仅实体所需8表; TD-001已剔除tasks→users FK(BUG-V5-04根因)
--- 含: uuid-ossp扩展 / creator_id(V5) / api_access_logs; 漂移列(isBlocked等)已剔除
-
-CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA public;
+-- 含: creator_id(V5) / api_access_logs; uuid主键=gen_random_uuid()(PG13+内置,无扩展依赖); 漂移列已剔除
 
 CREATE TABLE public.agent_stats (
-    id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
     agent_id uuid NOT NULL,
     total_tasks integer DEFAULT 0 NOT NULL,
     completed_tasks integer DEFAULT 0 NOT NULL,
@@ -33,7 +31,7 @@ CREATE TABLE public.agent_stats (
 );
 
 CREATE TABLE public.agents (
-    id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
     type public.agents_type_enum DEFAULT 'developer'::public.agents_type_enum NOT NULL,
     status public.agents_status_enum DEFAULT 'offline'::public.agents_status_enum NOT NULL,
     max_concurrent_tasks integer DEFAULT 5 NOT NULL,
@@ -53,7 +51,7 @@ CREATE TABLE public.agents (
 );
 
 CREATE TABLE public.api_access_logs (
-    id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
     agent_id character varying(100) NOT NULL,
     endpoint character varying(255) NOT NULL,
     method character varying(10) NOT NULL,
@@ -65,7 +63,7 @@ CREATE TABLE public.api_access_logs (
 );
 
 CREATE TABLE public.comments (
-    id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
     content text NOT NULL,
     task_id uuid NOT NULL,
     author_id uuid NOT NULL,
@@ -75,7 +73,7 @@ CREATE TABLE public.comments (
 );
 
 CREATE TABLE public.notifications (
-    id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
     agent_id uuid NOT NULL,
     type character varying(50) NOT NULL,
     title character varying(255) NOT NULL,
@@ -105,7 +103,7 @@ CREATE TABLE public.task_templates (
 );
 
 CREATE TABLE public.tasks (
-    id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
     title character varying NOT NULL,
     description text,
     status public.tasks_status_enum DEFAULT 'todo'::public.tasks_status_enum NOT NULL,
@@ -124,7 +122,7 @@ CREATE TABLE public.tasks (
 );
 
 CREATE TABLE public.users (
-    id uuid DEFAULT public.uuid_generate_v4() NOT NULL,
+    id uuid DEFAULT gen_random_uuid() NOT NULL,
     email character varying NOT NULL,
     password character varying NOT NULL,
     name character varying NOT NULL,
