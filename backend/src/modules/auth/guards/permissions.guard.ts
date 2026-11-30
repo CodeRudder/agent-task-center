@@ -10,6 +10,16 @@ export const PERMISSIONS_KEY = 'permissions';
 
 // 角色权限映射
 const ROLE_PERMISSIONS: Record<string, string[]> = {
+  // 用户角色（管理面，PRD §2.2）
+  admin: [
+    'task:create', 'task:read', 'task:update', 'task:delete',
+    'agent:create', 'agent:read', 'agent:update', 'agent:delete',
+    'comment:create', 'comment:read', 'notification:read',
+  ],
+  user: [
+    'task:create', 'task:read', 'task:update',
+    'comment:create', 'comment:read', 'notification:read',
+  ],
   admin_agent: [
     'task:create',
     'task:read',
