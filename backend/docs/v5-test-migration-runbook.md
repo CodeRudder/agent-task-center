@@ -10,6 +10,7 @@
 | 2 | src/database/migrations/1712000000000-V5SchemaUnification.ts | 归一迁移: users camelCase→snake_case原地变形 + username回填 + V5.6列 + comments ALTER + ADR-002终态守卫 | users变形保数据; agents明文列/索引回收 |
 | 3 | src/database/migrations/008-create-users-table.ts (修版) | 索引全部 IF NOT EXISTS | 全空转(表已在, 索引由#2同名建) |
 | 4 | src/database/migrations/1709660400000-V5Phase2BCommentNotification.ts (修版) | comments/notifications 存在守卫 | 全空转(两表+mentions列由#2补齐) |
+| 4b | src/database/migrations/1713000000000-V5TasksSnakeUnification.ts | fail=stop #5: tasks混合方言camel→snake原地变形(7列RENAME, 同1712守卫工艺, 源标识符带引号) | 7列变形保数据; 已终态库全空转 |
 | 5 | src/migrations/1709846400000-create-agent-token-fields.ts | 死目录文件不在活动glob — 跳过不登记 | - |
 | 6 | src/migrations/1773486191000-add-tags-categories.ts | tags/categories/task_tags/task_categories | 新建4表 |
 | 7 | src/migrations/20260304011200-V3.0.0-AddAgentManagementAndSubtasks.ts | V3.0.0 ALTER | 幂等; 重名列守卫 |
@@ -33,7 +34,10 @@ V3: ADR-002终态
     SELECT count(*) FROM pg_indexes WHERE indexname='idx_agents_api_token';  -- 期望0
     SELECT count(*) FROM information_schema.columns WHERE table_name='agents' AND column_name IN ('api_token_hash','token_key_id','api_token_expires_at');  -- 期望3
 V4: SELECT count(*) FROM information_schema.columns WHERE table_name='comments' AND column_name='mentions';  -- 期望1
-V5: SELECT name FROM migrations ORDER BY timestamp;  -- 登记14条+已登记4条
+V4b: tasks混合方言清零 — SELECT column_name FROM information_schema.columns WHERE table_name='tasks';
+    禁止出现: createdAt, updatedAt, deletedAt, dueDate, assigneeId, isBlocked, blockedReason
+    期望含: created_at, updated_at, deleted_at, due_date, assignee_id, parent_id, creator_id
+V5: SELECT name FROM migrations ORDER BY timestamp;  -- 登记终态18条
 
 ## 已知风险点 (Ops注意)
 1. #7 V3.0.0: 若ALTER列与#2已建重名 → 报duplicate column则跳过该条并登记, 报claw2-dev1
