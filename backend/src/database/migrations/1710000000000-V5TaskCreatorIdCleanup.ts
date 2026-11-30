@@ -33,7 +33,18 @@ export class V5TaskCreatorIdCleanup1710000000000 implements MigrationInterface {
       END IF;
     END $$;`);
 
-    // 3. agent-api访问日志表 (dev有TEST缺, 建表幂等)
+    // 3. TD-001: 删除tasks.assigneeId→users FK (V5 assignee可为Agent UUID,
+    //    users表无此id, FK致agent-plane创建500=BUG-V5-04; 完整性由服务层保证)
+    await queryRunner.query(`DO $$ BEGIN
+      IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname='FK_9a16d2c86252529f622fa53f1e3') THEN
+        ALTER TABLE tasks DROP CONSTRAINT FK_9a16d2c86252529f622fa53f1e3;
+      END IF;
+      IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname='tasks_creator_id_fkey') THEN
+        ALTER TABLE tasks DROP CONSTRAINT tasks_creator_id_fkey;
+      END IF;
+    END $$;`);
+
+    // 4. agent-api访问日志表 (dev有TEST缺, 建表幂等)
     await queryRunner.query(`CREATE TABLE IF NOT EXISTS api_access_logs (
       id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
       agent_id varchar(100) NOT NULL,

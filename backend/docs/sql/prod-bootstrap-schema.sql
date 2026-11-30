@@ -1,7 +1,6 @@
--- PROD 全量 bootstrap schema (BUG-V5-03审计产物, 2026-11-30)
--- 基准: agent_task_test@今日修复后, 仅含实体所需8表, 已剔除漂移列
--- 前置: 需扩展 uuid-ossp; 空库执行, 幂等性由"空库一次性执行"保证
--- 剩余漂移列(isBlocked/blockedReason)已从tasks剔除——实体FinalTaskStatus无此字段(3态定案)
+-- PROD 全量 bootstrap schema (BUG-V5-03/04审计产物, 2026-11-30 v2)
+-- 基准: agent_task_test, 仅实体所需8表; TD-001已剔除tasks→users FK(BUG-V5-04根因)
+-- 含: uuid-ossp扩展 / creator_id(V5) / api_access_logs; 漂移列(isBlocked等)已剔除
 
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA public;
 
@@ -147,21 +146,3 @@ CREATE UNIQUE INDEX "IDX_agents_token_key_id" ON public.agents USING btree (toke
 CREATE UNIQUE INDEX "IDX_f1a92021ca96e9b28d3501456f" ON public.agent_stats USING btree (agent_id, period_type, period_start);
 
 CREATE INDEX "IDX_f2cbb1d2070a1e8b4d71da9b23" ON public.agents USING btree (type);
-
-CREATE INDEX idx_api_logs_agent_created ON public.api_access_logs USING btree (agent_id, created_at);
-
-CREATE INDEX idx_api_logs_endpoint_created ON public.api_access_logs USING btree (endpoint, created_at);
-
-CREATE INDEX idx_notifications_agent_id_created_at ON public.notifications USING btree (agent_id, created_at);
-
-CREATE INDEX idx_notifications_agent_id_read ON public.notifications USING btree (agent_id, read);
-
-CREATE INDEX idx_task_templates_category ON public.task_templates USING btree (category) WHERE (deleted_at IS NULL);
-
-CREATE INDEX idx_task_templates_created_at ON public.task_templates USING btree (created_at DESC);
-
-CREATE INDEX idx_task_templates_created_by ON public.task_templates USING btree (created_by) WHERE (deleted_at IS NULL);
-
-CREATE INDEX idx_task_templates_name_search ON public.task_templates USING gin (to_tsvector('english'::regconfig, (name)::text));
-
-CREATE INDEX idx_tasks_template_id ON public.tasks USING btree ("templateId") WHERE ("deletedAt" IS NULL);
