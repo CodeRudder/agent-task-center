@@ -30,7 +30,8 @@ export class AgentMeController {
   @Get()
   async me(@Request() req: any) {
     const agent = await this.agentRepo.findOne({ where: { id: req.user.id } });
-    if (!agent) return { success: false, error: { code: 'NOT_FOUND', message: 'Agent不存在' } };
+    // 邻居债并入(Architect批准): 200+body-error -> HTTP 404
+    if (!agent) throw new NotFoundException('Agent不存在');
     const stats = await this.statsRepo.findOne({ where: { agentId: agent.id } });
     const storageBytes = await this.attachments.agentUsage(agent.id);
     return {

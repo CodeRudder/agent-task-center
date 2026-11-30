@@ -53,4 +53,11 @@ describe('AgentMeController status mapping (should_xxx_when_xxx)', () => {
     ).rejects.toThrow('Agent不存在');
     expect(repo.save).not.toHaveBeenCalled();
   });
+
+  it('should_reject_with_404_when_agent_missing_on_get_me', async () => {
+    // 邻居债并入: GET /agent/me agent-gone 200+body-error -> 404
+    repo.findOne.mockResolvedValueOnce(null);
+    await expect(ctrl.me({ user: { id: 'ghost' } } as any)).rejects.toThrow('Agent不存在');
+    expect(repo.save).not.toHaveBeenCalled();
+  });
 });
