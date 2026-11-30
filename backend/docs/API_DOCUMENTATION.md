@@ -2,7 +2,7 @@
 
 ## Overview
 - **Base URL**: `http://localhost:3001/api/v1`
-- **Authentication**: JWT Bearer Token required for all endpoints except health check
+- **Authentication**: Two planes — user plane (JWT Bearer, RBAC admin/user) and agent plane (API key `at_*` Bearer, ADR-002). All endpoints require auth except health check
 - **Content-Type**: `application/json`
 
 ---
@@ -15,6 +15,14 @@ All API endpoints (except health check) require JWT authentication.
 ```
 Authorization: Bearer <your-jwt-token>
 ```
+
+### Agent Plane (ADR-002)
+
+Agent API 使用 API Key（`at_<keyId8>_<secret32B base64url>`），签发/撤销/重生成经 agent-auth 端点（见 `/api/docs` Swagger）：
+- 服务端仅存 SHA-256 哈希，唯一索引 O(1) 校验
+- 撤销或重生成后旧 token 立即失效（含并发竞态验证）
+- 有效期 365 天；agent token 携带至用户平面一律 403
+- 90s Redis 认证缓存，撤销主动失效，Redis 故障自动降级 DB
 
 ---
 
@@ -314,6 +322,46 @@ Authorization: Bearer <your-jwt-token>
 
 ---
 
+**Response Envelope Note (P3, backlog归一)**: `POST /agents`、`POST /agents/:id/api-token`、`GET /agents` 三个端点为双包信封 `data.data`（列表为 `data.data.items`），异于标准单层 `data`；信封归一已记 backlog，接入方暂按双包解析。
+
+---
+
+### 4. Agent API (v5, Bearer at_* key)
+
+基础前缀 `/api/v1`，认证走 Agent API Key（见 Authentication → Agent Plane）。
+
+| Method | Path | Description |
+|---|---|---|
+| POST | `/agent/tasks` | 创建任务 |
+| GET | `/agent/tasks` | 任务列表（筛选/分页） |
+| GET | `/agent/tasks/:id` | 任务详情 |
+| PATCH | `/agent/tasks/:id/progress` | 更新进度（progress: 0-100 整数） |
+| POST | `/agent/tasks/:id/start` | 开始任务 |
+| POST | `/agent/tasks/:id/complete` | 完成任务（可携带 result 与附件元数据） |
+| POST | `/agent/tasks/:taskId/attachments` | 上传附件（multipart；魔数三重校验；5/min 独立桶） |
+| GET | `/agent/tasks/:taskId/attachments` | 附件列表 |
+| GET | `/agent/tasks/:taskId/attachments/:attachmentId` | 下载附件（`Content-Disposition: attachment` + `X-Content-Type-Options: nosniff`） |
+| DELETE | `/agent/tasks/:taskId/attachments/:attachmentId` | 删除附件（v1.1.x 新增；跨 agent 403） |
+| GET | `/agent/me` | 自身档案（含 load 与 attachmentsStorageBytes） |
+| PATCH | `/agent/me/status` | 自更新状态（白名单枚举，越界 400） |
+
+附件安全面：零字节/非法类型/双扩展/polyglot（GIF+ZIP、SVG script）/CRLF 注入一律 400 严格拒；越权访问 403 且响应体零泄漏。
+
+---
+
+### 5. Admin API (v1.1.x, RBAC admin)
+
+| Method | Path | Description |
+|---|---|---|
+| GET | `/admin/lockouts/:email` | 预览账号锁定状态（硬条件③） |
+| DELETE | `/admin/lockouts/:email` | 手动解锁（审计落 `LockoutService.adminUnlock`，记录操作者） |
+| GET | `/admin/attachments/orphans` | 孤儿附件清单（TD-004 基线） |
+| POST | `/admin/attachments/orphans/sweep` | 孤儿清扫（DRYRUN 门禁：人工复核 skippedDirs 前保持演练模式，见 v1.1.3 D2 硬门） |
+
+两个 admin 面均经 `RolesGuard + @Roles('admin')`，非 admin 角色 403。
+
+---
+
 ## Error Responses
 
 All error responses follow this format:
@@ -334,10 +382,82 @@ All error responses follow this format:
 
 ---
 
+#### 2.7 Update Task (PUT)
+
+**Endpoint**: `PUT /api/v1/tasks/:id`
+
+**Description**: Full update of a task (same DTO as PATCH). PATCH 仍是部分更新的推荐方法；PUT 用于整体替换场景。
+
+**Authentication**: Required (JWT, user plane)
+
+**Request Body**: 同 `PATCH /api/v1/tasks/:id`（UpdateTaskDto）
+
+**Status Codes**:
+- `200 OK`: Update successful
+- `400 Bad Request`: Validation failed
+- `404 Not Found`: Task not found
+- `401 Unauthorized`: Missing or invalid JWT token
+
+---
+
+#### 2.8 Update Task Status
+
+**Endpoint**: `PATCH /api/v1/tasks/:id/status`
+
+**Description**: 更新任务状态（独立端点，带状态流转审计）
+
+**Authentication**: Required (JWT, user plane)
+
+**Request Body**:
+```json
+{
+  "status": "in_progress",
+  "reason": "开始处理该任务"
+}
+```
+
+**Field Validation**:
+- `status` (required): 枚举 `todo` / `in_progress` / `review` / `done` / `blocked`
+- `reason` (optional): 变更原因（某些状态流转必填）
+
+**Status Codes**:
+- `200 OK`: Status updated
+- `400 Bad Request`: Invalid status value or missing required reason
+- `404 Not Found`: Task not found
+- `401 Unauthorized`: Missing or invalid JWT token
+
+---
+
+#### 2.9 Task Comments
+
+**Endpoints**:
+- `POST /api/v1/tasks/:id/comments` — 为任务创建评论
+- `DELETE /api/v1/tasks/:id/comments/:commentId` — 删除评论（仅作者可删）
+
+**Authentication**: Required (JWT, user plane)
+
+**Response (DELETE)**:
+```json
+{ "success": true }
+```
+
+**Status Codes**:
+- `201 Created` / `200 OK`: 操作成功
+- `403 Forbidden`: 非作者删除
+- `404 Not Found`: 任务或评论不存在
+
+---
+
 ## Rate Limiting
 
-- **Limit**: 100 requests per second
-- **Headers**: Rate limit information included in response headers
+**Agent API（读写分离，按 agent 身份，PRD §5.1/§3.4）**:
+- 读（GET/HEAD）: 30 次/分钟
+- 写（POST/PATCH/PUT/DELETE）: 10 次/分钟
+- 上传（multipart POST）: 独立桶 5 次/分钟（不占写桶）
+- 超限返回 `429 Too Many Requests` + `Retry-After`；Redis 故障时 fail-open 不阻断业务
+- 环境变量可调: `AGENT_RATE_LIMIT_READ` / `AGENT_RATE_LIMIT_WRITE` / `AGENT_RATE_LIMIT_UPLOAD`
+
+**User plane**: 独立 throttler 面（`user-plane-throttler.guard`），与 agent 桶互不占用
 
 ---
 
@@ -370,6 +490,16 @@ All error responses follow this format:
 ---
 
 ## Changelog
+
+### v1.1.2 (2026-12-01)
+- 本文档补全: PUT/PATCH status/评论端点、Agent API 全表（含附件 DELETE）、Admin API（lockouts/attachments sweep）
+- 限流章节修正: 100 rps → 30/10/5 每分钟桶（PRD §5.1/§3.4）
+- 认证章节补充 ADR-002 Agent API Key 机制
+
+### v1.1.0 (2026-11-30)
+- 门3全量回归三绿（L1-L4 + B组19）；附件 DELETE 端点上线（TC-003 销账，b89d4de）
+- admin lockouts v1（0b78eb6）；TD-001 assignee FK 硬化（11c22a1）
+- Agent API 读写分离限流（0824448）+ throttle plane 修复（37e66a5）
 
 ### v1.0.0 (2026-03-04)
 - Initial release
