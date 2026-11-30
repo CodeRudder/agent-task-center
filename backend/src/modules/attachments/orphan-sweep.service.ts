@@ -122,11 +122,15 @@ export class OrphanSweepService {
       }
     });
 
+    // QA补强用例6: 候选超限=整轮中止零删除 — 防STORAGE_ROOT误配时先删500再熔断
+    if (candidates.length > cap) {
+      this.logger.warn(
+        `orphan sweep ABORTED: candidates=${candidates.length} > cap=${cap} — 疑似STORAGE_ROOT误配, 零删除, 请人工核对`,
+      );
+      return { ...report, dryRun: true, removedDirs: [], failedDirs: [], capped: true };
+    }
+
     for (const d of candidates) {
-      if (removedDirs.length >= cap) {
-        capped = true;
-        break;
-      }
       const full = join(STORAGE_ROOT, d);
       if (dryRun) {
         removedDirs.push(d);

@@ -86,23 +86,23 @@ describe('OrphanSweepService (TD-004, D1)', () => {
     expect(existsSync(join(ROOT, ORPH))).toBe(true); // 只报不删
   });
 
-  it('should_enforce_per_run_dir_cap', async () => {
+  it('should_abort_with_zero_deletion_when_candidates_exceed_cap', async () => {
+    // QA用例6: 候选超限=整轮中止零删除+告警(防误配先删500再熔断的雪崩)
     process.env.ORPHAN_MAX_DIRS_PER_RUN = '2';
     const svc2 = new OrphanSweepService(repo);
-    // LIVE/SOFT有行不计入, 孤儿只有ORPH 1个 → cap不触发; 再播种一个孤儿凑2, cap=2仍够
-    // 造第3个孤儿验证cap: ORPH+ORPH2+ORPH3, cap=2 → removed=2, capped=true
     const o2 = '44444444-4444-4444-8444-444444444444';
     const o3 = '55555555-5555-4555-8555-555555555555';
     seed(o2);
     seed(o3);
     const stale2 = new Date(Date.now() - 2 * 60 * 60 * 1000);
     [ORPH, o2, o3].forEach((d) => utimesSync(join(ROOT, d), stale2, stale2));
-    countRows = []; // 全部行亡
+    countRows = []; // 全部行亡 → 候选3 > cap2
     const r = await svc2.sweep();
     expect(r.capped).toBe(true);
-    expect(r.removedDirs.length).toBe(2);
+    expect(r.removedDirs).toEqual([]); // 零删除
+    expect(r.failedDirs).toEqual([]);
+    [ORPH, o2, o3].forEach((d) => expect(existsSync(join(ROOT, d))).toBe(true));
     // 恢复
-    delete process.env.ORPHAN_MAX_DIRS_PER_RUN;
     process.env.ORPHAN_MAX_DIRS_PER_RUN = '500';
   });
 });

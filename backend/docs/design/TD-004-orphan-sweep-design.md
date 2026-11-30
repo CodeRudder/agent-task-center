@@ -25,8 +25,8 @@
   * `ORPHAN_MIN_AGE_MINUTES`（默认 60）: 目录 mtime 早于阈值才清扫 —
     避免与 in-flight upload 竞态（write→save 间隙最长数秒, 60min 充裕）
   * `ORPHAN_SWEEP_DRYRUN`（默认 true）: 首版只记日志不删, 观测一轮后切 false
-  * 单轮删除目录数上限 `ORPHAN_MAX_DIRS_PER_RUN`（默认 500）— 防误配 STORAGE_ROOT
-    时雪崩; 超限即中止+告警日志
+  * 单轮候选上限 `ORPHAN_MAX_DIRS_PER_RUN`（默认 500）— **候选数超限=整轮中止
+    零删除**+告警日志（QA用例6; 防误配 STORAGE_ROOT 时"先删500再熔断"雪崩）
 - 调度: `@Cron('0 3 * * *')`（TEST/PROD 低峰）; dev 不注册（环境变量开关）
 
 ## 3. 管理面（@Roles('admin'), RBAC保守默认）
