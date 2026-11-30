@@ -25,11 +25,34 @@ export class TaskService {
     private dataSource: DataSource,
   ) {}
 
+  /**
+   * 指派引用完整性校验 (Architect C方案终裁; P1穿透修复: 此文件为module/controller实际绑定正本,
+   * 同名孤儿副本task/task.service.ts零引用已废 — 见QA容器考古 2026-11-30)
+   * 非空assigneeId必须命中agents或users任一PK, 否则400; 默认自指派天然命中。
+   */
+  private async assertAssigneeExists(
+    assigneeId: string | null | undefined,
+  ): Promise<void> {
+    if (!assigneeId) return;
+    const rows: Array<{ ok: boolean }> = await this.dataSource.query(
+      'SELECT (EXISTS(SELECT 1 FROM agents WHERE id = $1) OR EXISTS(SELECT 1 FROM users WHERE id = $1)) AS ok',
+      [assigneeId],
+    );
+    if (!rows[0]?.ok) {
+      throw new BadRequestException(
+        `assigneeId '${assigneeId}' 不存在于 agents 或 users`,
+      );
+    }
+  }
+
   async create(createTaskDto: CreateTaskDto, userId: string): Promise<Task> {
+    const finalAssigneeId = createTaskDto.assigneeId || userId;
+    await this.assertAssigneeExists(finalAssigneeId);
+
     const task = this.taskRepository.create({
       ...createTaskDto,
       creatorId: userId,
-      assigneeId: createTaskDto.assigneeId || userId,
+      assigneeId: finalAssigneeId,
       dueDate: createTaskDto.dueDate
         ? new Date(createTaskDto.dueDate)
         : undefined,
@@ -130,6 +153,14 @@ export class TaskService {
     userId?: string,
   ): Promise<Task> {
     const task = await this.findOne(id);
+
+    // 显式改派校验 (null=取消指派放行) — assertAssigneeExists
+    if (
+      updateTaskDto.assigneeId !== undefined &&
+      updateTaskDto.assigneeId !== null
+    ) {
+      await this.assertAssigneeExists(updateTaskDto.assigneeId);
+    }
 
     // Permission check: only creator or assignee can update
     if (userId && task.creatorId !== userId && task.assigneeId !== userId) {
