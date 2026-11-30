@@ -4,7 +4,10 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { APP_GUARD, APP_INTERCEPTOR, APP_FILTER } from '@nestjs/core';
 import { RedisModule } from '@nestjs-modules/ioredis';
 import { ThrottlerModule } from '@nestjs/throttler';
+import { ScheduleModule } from '@nestjs/schedule';
 import { UserPlaneThrottlerGuard } from './common/guards/user-plane-throttler.guard';
+import { ApiAccessLogInterceptor } from './common/interceptors/api-access-log.interceptor';
+import { TokenExpirySweeperService } from './modules/agents/services/token-expiry-sweeper.service';
 
 // Modules
 import { AuthModule } from './modules/auth/auth.module';
@@ -12,6 +15,7 @@ import { UserModule } from './modules/user/user.module';
 import { TaskModule } from './modules/task/task.module';
 import { CommentModule } from './modules/comment/comment.module';
 import { AgentApiModule } from './modules/agent-api/agent-api.module';
+import { AttachmentsModule } from './modules/attachments/attachments.module';
 import { NotificationModule } from './modules/notification/notification.module';
 import { AgentsModule } from './modules/agents/agents.module';
 import { TemplatesModule } from './modules/templates/templates.module';
@@ -71,6 +75,8 @@ import { jwtConfig } from './config/jwt.config';
     }),
 
     // Rate Limiting - 10 requests per minute
+    ScheduleModule.forRoot(),
+
     ThrottlerModule.forRoot([
       {
         ttl: 60000, // 1 minute in milliseconds
@@ -85,6 +91,7 @@ import { jwtConfig } from './config/jwt.config';
     CommentModule,
     NotificationModule,
     AgentApiModule,
+  AttachmentsModule,
     AgentsModule,
     TemplatesModule,
   ],
@@ -98,6 +105,13 @@ import { jwtConfig } from './config/jwt.config';
     {
       provide: APP_INTERCEPTOR,
       useClass: TransformInterceptor,
+    },
+    // Token expiry sweeper (V5 Sprint 2)
+    TokenExpirySweeperService,
+    // Agent API access log (PRD 5.2, token-redacted)
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: ApiAccessLogInterceptor,
     },
     // Global Guards - JWT Authentication
     {

@@ -13,6 +13,7 @@ import Redis from 'ioredis';
 export class AgentRateLimitGuard implements CanActivate {
   private readonly readLimit: number;
   private readonly writeLimit: number;
+  private readonly uploadLimit: number;
   private readonly windowSeconds = 60;
 
   constructor(
@@ -22,6 +23,7 @@ export class AgentRateLimitGuard implements CanActivate {
   ) {
     this.readLimit = Number(process.env.AGENT_RATE_LIMIT_READ || 30);
     this.writeLimit = Number(process.env.AGENT_RATE_LIMIT_WRITE || 10);
+    this.uploadLimit = Number(process.env.AGENT_RATE_LIMIT_UPLOAD || 5);
   }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -31,9 +33,12 @@ export class AgentRateLimitGuard implements CanActivate {
 
     const request = context.switchToHttp().getRequest();
     const method: string = (request.method || 'GET').toUpperCase();
+    const path: string = request?.path || request?.url || '';
     const isRead = method === 'GET' || method === 'HEAD';
-    const bucket = isRead ? 'read' : 'write';
-    const limit = isRead ? this.readLimit : this.writeLimit;
+    // 上传独立桶5/min (PRD §3.4, PM裁定): multipart POST不占写桶
+    const isUpload = method === 'POST' && /\/attachments\/?$/.test(path);
+    const bucket = isUpload ? 'upload' : isRead ? 'read' : 'write';
+    const limit = isUpload ? this.uploadLimit : isRead ? this.readLimit : this.writeLimit;
 
     const identity = request?.user?.id
       ? `agent:${request.user.id}`

@@ -106,4 +106,21 @@ describe('AgentRateLimitGuard (V5 Sprint 2 - 读写分离限流)', () => {
     await guard.canActivate(makeContext('HEAD', 'a1'));
     expect(r.incr).toHaveBeenCalledWith('v5:rl:read:agent:a1');
   });
+
+  it('should_classify_attachment_upload_as_independent_bucket_5_per_min', async () => {
+    const r = redisMock();
+    r.incr
+      .mockImplementationOnce(() => Promise.resolve(5))  // upload桶第5次: 恰好达限
+      .mockImplementationOnce(() => Promise.resolve(6)); // 第6次: 超限
+    const guard = makeGuard(r);
+    const uploadCtx = {
+      switchToHttp: () => ({
+        getRequest: () => ({ method: 'POST', path: '/api/v1/agent/tasks/t1/attachments', user: { id: 'a1' }, headers: {}, ip: '10.0.0.1' }),
+        getResponse: () => ({ setHeader: jest.fn() }),
+      }),
+    } as any;
+    await expect(guard.canActivate(uploadCtx)).resolves.toBe(true);
+    await expect(guard.canActivate(uploadCtx)).rejects.toMatchObject({ status: 429 });
+    expect(r.incr).toHaveBeenNthCalledWith(1, 'v5:rl:upload:agent:a1');
+  });
 });
