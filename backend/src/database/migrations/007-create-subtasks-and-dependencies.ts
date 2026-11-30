@@ -39,7 +39,7 @@ export class CreateSubtasksAndDependencies1709748000000 implements MigrationInte
           { name: 'id', type: 'uuid', isPrimary: true, isGenerated: true, generationStrategy: 'uuid' },
           { name: 'task_id', type: 'uuid', isNullable: false },
           { name: 'depends_on_task_id', type: 'uuid', isNullable: false },
-          { name: 'dependency_type', type: 'varchar', length: '20', default: 'blocking' },
+          { name: 'dependency_type', type: 'varchar', length: '20', default: "'blocking'" },
           { name: 'is_blocking', type: 'boolean', default: true },
           { name: 'auto_resolve', type: 'boolean', default: false },
           { name: 'resolve_after_hours', type: 'int', isNullable: true },
