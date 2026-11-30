@@ -1,0 +1,42 @@
+# V5集成 TEST迁移应用顺序单 + 幂等校验单
+> 签发: claw2-dev1 @ 2026-11-30 | 执行: claw2-ops | 依据: ADR-003 + Architect归一规格(18:23) + PM清单
+> 前提: 009/010/011/V5Attachments 已应用登记(不动); migrunner单文件模式
+
+## 应用顺序 (严格按序, 每步验证后再下一步)
+
+| # | 文件 | 说明 | 预期行为 |
+|---|------|------|----------|
+| 1 | src/database/migrations/007-create-subtasks-and-dependencies.ts (修版) | subtasks+task_dependencies 建表+FK; 已有表自动跳过 | 新建2表; task_status_histories已在(009)不触碰 |
+| 2 | src/database/migrations/1712000000000-V5SchemaUnification.ts | 归一迁移: users camelCase→snake_case原地变形 + username回填 + V5.6列 + comments ALTER + ADR-002终态守卫 | users变形保数据; agents明文列/索引回收 |
+| 3 | src/database/migrations/008-create-users-table.ts (修版) | 索引全部 IF NOT EXISTS | 全空转(表已在, 索引由#2同名建) |
+| 4 | src/database/migrations/1709660400000-V5Phase2BCommentNotification.ts (修版) | comments/notifications 存在守卫 | 全空转(两表+mentions列由#2补齐) |
+| 5 | src/migrations/1709846400000-create-agent-token-fields.ts | 死目录文件不在活动glob — 跳过不登记 | - |
+| 6 | src/migrations/1773486191000-add-tags-categories.ts | tags/categories/task_tags/task_categories | 新建4表 |
+| 7 | src/migrations/20260304011200-V3.0.0-AddAgentManagementAndSubtasks.ts | V3.0.0 ALTER | 幂等; 重名列守卫 |
+| 8 | src/migrations/20260321232100-V5.6-AddUserManagementTables.ts | V5.6 users扩展 | ALTER(若#2已建则空转) |
+| 9 | src/migrations/20260326000000-V5.7-ExtendCommentsTable.ts | comments扩展列 | mentions已在(#2) |
+| 10 | src/migrations/20260326000001-V5.7-CreateCommentMentionsTable.ts | comment_mentions | 新建 |
+| 11 | src/migrations/20260326000002-V5.7-CreateCommentHistoriesTable.ts | comment_histories | 新建 |
+| 12 | src/migrations/20260327000000-V5.4-CreateProjectsTable.ts | projects | 新建 |
+| 13 | src/migrations/20260327000001-V5.4-AddProjectIdToTasks.ts | tasks.project_id | 新增 |
+| 14 | src/migrations/20260327000002-V5.4-AddMissingProjectFields.ts | project缺失列 | 新增 |
+
+## 幂等校验单 (每步后跑)
+
+V1: users终态列 — SELECT column_name FROM information_schema.columns WHERE table_name='users';
+    期望含: username,display_name,avatar_url,is_active,feishu_open_id,phone,department,position,bio,preferences,last_login_at,login_count
+    禁止出现: name, avatar, isActive, createdAt, updatedAt, deletedAt, feishuOpenId
+V2: SELECT count(*) FILTER (WHERE username IS NULL OR username=''), count(*)-count(DISTINCT username) FROM users;
+    期望: 0, 0
+V3: ADR-002终态
+    SELECT count(*) FROM information_schema.columns WHERE table_name='agents' AND column_name='api_token';  -- 期望0
+    SELECT count(*) FROM pg_indexes WHERE indexname='idx_agents_api_token';  -- 期望0
+    SELECT count(*) FROM information_schema.columns WHERE table_name='agents' AND column_name IN ('api_token_hash','token_key_id','api_token_expires_at');  -- 期望3
+V4: SELECT count(*) FROM information_schema.columns WHERE table_name='comments' AND column_name='mentions';  -- 期望1
+V5: SELECT name FROM migrations ORDER BY timestamp;  -- 登记14条+已登记4条
+
+## 已知风险点 (Ops注意)
+1. #7 V3.0.0: 若ALTER列与#2已建重名 → 报duplicate column则跳过该条并登记, 报claw2-dev1
+2. idx_users_feishu_open_id(008/010重名): 双侧IF NOT EXISTS → 安全
+3. agent_stats/notifications/task_status_histories已存在: 任何迁移不得重建 — 报错即停
+4. 全程禁TRUNCATE/DROP TABLE(归一迁移内部列级DROP除外); 完成后交QA终态审计(ADR-002)
