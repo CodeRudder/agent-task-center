@@ -30,6 +30,11 @@ export class AddAgentManagementAndSubtasks1709481600000 implements MigrationInte
     }
 
     // 4. 扩展tasks表 - 添加子任务支持字段
+    // soft-delete自供给(fail=stop #4): 主线tasks实体带@DeleteDateColumn(deleted_at)+@Index,
+    // auth线TEST库无此列 — 后续parent_id回填/触发器/部分索引三处引用依赖它, 先补列
+    await queryRunner.query(`
+      ALTER TABLE tasks ADD COLUMN IF NOT EXISTS deleted_at timestamptz NULL;
+    `);
     await queryRunner.query(`
       ALTER TABLE tasks
       ADD COLUMN IF NOT EXISTS parent_id UUID REFERENCES tasks(id) ON DELETE CASCADE,
