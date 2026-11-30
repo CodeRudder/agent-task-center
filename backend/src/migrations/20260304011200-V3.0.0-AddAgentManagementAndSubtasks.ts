@@ -6,23 +6,28 @@ export class AddAgentManagementAndSubtasks1709481600000 implements MigrationInte
     await queryRunner.query(`
       ALTER TABLE agents 
       ADD COLUMN IF NOT EXISTS description TEXT,
-      ADD COLUMN IF NOT EXISTS api_token VARCHAR(255) UNIQUE,
       ADD COLUMN IF NOT EXISTS metadata JSONB DEFAULT '{}',
       ADD COLUMN IF NOT EXISTS created_by UUID REFERENCES users(id);
     `);
 
-    // 2. 为现有Agent生成API Token（数据迁移）
-    await queryRunner.query(`
-      UPDATE agents 
-      SET api_token = 'at_' || encode(md5(random()::text), 'hex')
-      WHERE api_token IS NULL AND deleted_at IS NULL;
-    `);
-
-    // 3. 添加agents表索引
-    await queryRunner.query(`
-      CREATE INDEX IF NOT EXISTS idx_agents_api_token ON agents(api_token) 
-        WHERE deleted_at IS NULL;
-    `);
+    // 2+3. legacy明文api_token回填/索引 — ADR-002终态守卫: 明文列已在归一迁移回收,
+    // 此块只在"api_token列仍存在"的老库执行(全新库/终态库直接跳过, 兼容PG15: md5()即hex文本)
+    const hasPlaintextToken = (
+      await queryRunner.query(
+        `SELECT count(*)::int AS n FROM information_schema.columns WHERE table_name='agents' AND column_name='api_token'`,
+      )
+    )[0].n > 0;
+    if (hasPlaintextToken) {
+      await queryRunner.query(`
+        UPDATE agents 
+        SET api_token = 'at_' || md5(random()::text)
+        WHERE api_token IS NULL AND deleted_at IS NULL;
+      `);
+      await queryRunner.query(`
+        CREATE INDEX IF NOT EXISTS idx_agents_api_token ON agents(api_token) 
+          WHERE deleted_at IS NULL;
+      `);
+    }
 
     // 4. 扩展tasks表 - 添加子任务支持字段
     await queryRunner.query(`
