@@ -12,6 +12,7 @@
 | 4 | src/database/migrations/1709660400000-V5Phase2BCommentNotification.ts (修版) | comments/notifications 存在守卫 | 全空转(两表+mentions列由#2补齐) |
 | 4b | src/database/migrations/1713000000000-V5TasksSnakeUnification.ts | fail=stop #5: tasks混合方言camel→snake原地变形(7列RENAME, 同1712守卫工艺, 源标识符带引号) | 7列变形保数据; 已终态库全空转 |
 | 4c | src/database/migrations/1714000000000-V5TasksResidualUnification.ts | fail=stop #6/#7: parentId/templateId改名+started_at供给+tasks_status_enum补'blocked' | 2列改名+1列供给+枚举parity |
+| 4d | src/database/migrations/1715000000000-V5EntityParityAlignment.ts | L1 P0簇: tasks+blocked_at/-is_blocked/"blocked_reason"→block_reason; comments+deleted_at; notifications theirs user形(+8列, -agent_id含FK/-read/-data) | 3表列级parity对齐 |
 | 5 | src/migrations/1709846400000-create-agent-token-fields.ts | 死目录文件不在活动glob — 跳过不登记 | - |
 | 6 | src/migrations/1773486191000-add-tags-categories.ts | tags/categories/task_tags/task_categories | 新建4表 |
 | 7 | src/migrations/20260304011200-V3.0.0-AddAgentManagementAndSubtasks.ts | V3.0.0 ALTER | 幂等; 重名列守卫 |
@@ -39,6 +40,11 @@ V4b: tasks混合方言清零 — SELECT column_name FROM information_schema.colu
     禁止出现: createdAt, updatedAt, deletedAt, dueDate, assigneeId, isBlocked, blockedReason, parentId, templateId
     期望含: created_at, updated_at, deleted_at, due_date, assignee_id, parent_id, template_id, creator_id, started_at
 V4c: SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid=e.enumtypid WHERE t.typname='tasks_status_enum' ORDER BY enumsortorder;
+V4d (1715后列parity终态): 
+- tasks禁列: is_blocked=0行; 存在列: blocked_at, block_reason(非blocked_reason)
+- notifications列单=recipient_id,sender_id,type,title,content,related_task_id,related_comment_id,is_read,read_at,created_at,updated_at,deleted_at (agent_id/read/data=0行)
+- comments含deleted_at
+- projects/project_members已对齐(role=project_member_role_enum) NO-OP
     期望: todo,in_progress,review,done,blocked (5值)
 V5: SELECT name FROM migrations ORDER BY timestamp;  -- 登记终态18条
 
