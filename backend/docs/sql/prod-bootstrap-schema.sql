@@ -1,26 +1,23 @@
 -- ============================================================================
--- V5 PROD Bootstrap Schema v3.0.1 (terminal state, post-1715)
+-- V5 PROD Bootstrap Schema v3.0.2 (TEST terminal 23/23, post-TD-007)
 -- ============================================================================
--- 生成: 2026-11-30 | 签发: claw2-dev1 | 依据: TEST库终态schema-only导出(迁移链22/22,
---                                                1715实体parity对齐后)
--- 取代: v3.0 (digest 8365ad49, 快照了1715前的错误notifications形状 — 已作废)
--- 审计链: Ops终态22/22 + QA parity脚本22表 + L1 P0簇修复(a7e5e90=1715, Architect
---         20:10裁定v1路径终裁) + 9876f88=repo回卷至v1体(铁律repo=applied)
--- 终态特征:
---   * notifications = theirs user形13列(recipient_id/sender_id/related_*/
---     is_read/read_at/...), type保持varchar(微债: 实体enumName为元数据)
---   * tasks: blocked_at + block_reason(实体正名), 无is_blocked孤儿
---   * comments.deleted_at 软删路径就绪
---   * 其余同v3.0: 全snake主平面 + task_templates camel自洽孤岛(TD-007)
--- 用法(仅当PROD全新库): psql -U prod_admin -d agent_task_prod -f prod-bootstrap-schema.sql
--- 注意: 本文件不含业务数据; migrations登记由应用侧机制处理, 勿手工插入
+-- 生成: 2026-11-30 | 签发: claw2-dev1 | 依据: TEST库终态schema-only导出
+--       (迁移链23/23: 1716 task_templates camel孤岛清偿后)
+-- 窗口口径: 本件=v1.1.1窗口引导件/TEST终态归档
+--   * PROD v1.1.0现役引导件仍=v3.0.1 (b811b4c) — v1.1.0代码实体为camel默认,
+--     与v3.0.1的task_templates camel形自洽; v1.1.1携带1716+实体映射后换用本件
+-- 相对v3.0.1变更: task_templates 16列全snake (default_priority/default_title/
+--   default_description/default_metadata/estimated_minutes/usage_count/is_active)
+-- 审计链: Ops登记23/23+PARITY PASS零缺口+3102镜像sha256:bb1a561f healthy
+-- 用法: psql -U prod_admin -d agent_task_prod -f prod-bootstrap-schema.sql (仅全新库)
+-- 注意: 不含业务数据; migrations登记由应用侧机制处理
 -- ============================================================================
 
 --
 -- PostgreSQL database dump
 --
 
-\restrict F5AQrFSLL7TBg8fcjG9pu0T4gbErJoWU4buavYpQBx2p6gyB3cu8EIpfOy0Xsof
+\restrict t0hcyntI1kK839updWg1bga2lJtI5h28owQlEUB2IiILXqORqVuZrMhdslEaq1i
 
 -- Dumped from database version 15.17
 -- Dumped by pg_dump version 15.17
@@ -761,14 +758,14 @@ CREATE TABLE public.task_templates (
     created_at timestamp with time zone DEFAULT now(),
     updated_at timestamp with time zone DEFAULT now(),
     deleted_at timestamp with time zone,
-    "defaultPriority" character varying(20) DEFAULT 'medium'::character varying,
-    "defaultTitle" text,
-    "defaultDescription" text,
-    "defaultMetadata" jsonb,
+    default_priority character varying(20) DEFAULT 'medium'::character varying,
+    default_title text,
+    default_description text,
+    default_metadata jsonb,
     tags jsonb,
-    "estimatedMinutes" integer DEFAULT 0,
-    "usageCount" integer DEFAULT 0,
-    "isActive" boolean DEFAULT true
+    estimated_minutes integer DEFAULT 0,
+    usage_count integer DEFAULT 0,
+    is_active boolean DEFAULT true
 );
 
 
@@ -1911,5 +1908,5 @@ ALTER TABLE ONLY public.tasks
 -- PostgreSQL database dump complete
 --
 
-\unrestrict F5AQrFSLL7TBg8fcjG9pu0T4gbErJoWU4buavYpQBx2p6gyB3cu8EIpfOy0Xsof
+\unrestrict t0hcyntI1kK839updWg1bga2lJtI5h28owQlEUB2IiILXqORqVuZrMhdslEaq1i
 
