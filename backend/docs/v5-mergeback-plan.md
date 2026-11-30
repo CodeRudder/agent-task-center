@@ -33,3 +33,8 @@
 
 ## 4. 发布后冒烟
 `/api/docs 200` → admin 登录 → 建 Agent → mint Token → E2E 创建→执行→完成 → 撤销→401 → 读31/写11→429
+
+## 5. Ops Runbook 补充（2026-11-30 17:05 Ops 审核意见）
+- PROD 换镜像时注入 `REDIS_PASSWORD`（取自 redis-prod 容器配置；代码已支持该环境变量，缺失会导致缓存静默失效降级 DB）
+- PROD 镜像 tag 定为 `v1.1.0`（main 合并打 tag `v5-sprint1` 后构建），与 TEST 线 v1.0.x 区分
+- 发布通告必须包含："所有 Agent 重新领取 Token"（旧 Token 全失效为 ADR-002 预期行为）
