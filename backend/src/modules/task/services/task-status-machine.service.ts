@@ -58,7 +58,21 @@ export class TaskStatusMachineService {
   validateTransition(from: TaskStatus, to: TaskStatus): void {
     const result = this.canTransition(from, to);
     if (!result.allowed) {
-      throw new BadRequestException(result.reason);
+      // v5-task-edit-api §3.3: machine-readable error contract — carry
+      // STATUS_TRANSITION_INVALID code + allowed nextStatuses so clients can
+      // self-recover without a second GET (QA matrix round 2026-12-01).
+      throw new BadRequestException({
+        message: `STATUS_TRANSITION_INVALID: ${result.reason}`,
+        error: {
+          code: 'STATUS_TRANSITION_INVALID',
+          message: result.reason,
+          details: {
+            from,
+            requestedTo: to,
+            nextStatuses: this.getNextStatuses(from),
+          },
+        },
+      });
     }
   }
 
