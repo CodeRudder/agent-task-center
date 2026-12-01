@@ -140,10 +140,17 @@ describe('Integration Tests', () => {
         .send({ email: outsiderEmail, password: testPassword })
         .expect(201);
       const outsiderToken = outsiderLogin.body.data.accessToken;
+      // §8.4: /status requires expectedVersion - fetch CURRENT version as creator so
+      // the 403 comes from the ACL gate, never masked by a ValidationPipe 400 (QA R-pinned).
+      const currentVersionView = await request(app.getHttpServer())
+        .get(`/api/v1/tasks/${createdTaskId}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      const currentVersion = currentVersionView.body?.data?.version ?? currentVersionView.body?.version;
       await request(app.getHttpServer())
         .patch(`/api/v1/tasks/${createdTaskId}/status`)
         .set('Authorization', `Bearer ${outsiderToken}`)
-        .send({ status: 'done' })
+        .send({ status: 'done', expectedVersion: currentVersion })
         .expect(403);
     });
 
