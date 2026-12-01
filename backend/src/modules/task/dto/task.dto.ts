@@ -14,6 +14,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   Validate,
   ValidateIf,
+  IsDefined,
   ValidatorConstraint,
   ValidatorConstraintInterface,
   ValidationArguments,
@@ -84,7 +85,13 @@ export class UpdateTaskDto {
   expectedVersion: number;
 
   @ApiPropertyOptional({ minLength: 1, maxLength: 100 })
-  @IsOptional()
+  // BUG-V106-01: @IsOptional() skips ALL validators for null — a present-but-null
+  // title passed validation, hit the DB NOT NULL constraint and surfaced as a 500
+  // with raw SQL detail. Gate on presence instead: undefined (absent) skips,
+  // null is rejected explicitly. (§2.3: null only clears nullable columns like
+  // description; title is NOT nullable.)
+  @ValidateIf((_, value) => value !== undefined)
+  @IsDefined({ message: 'TITLE_REQUIRED: title must not be null' })
   @IsString()
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @Length(1, 100, { message: 'Title must be between 1 and 100 characters (blank/whitespace-only rejected)' })
