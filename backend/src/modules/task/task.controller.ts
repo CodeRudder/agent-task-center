@@ -10,8 +10,6 @@ import {
   Request,
   Query,
   ParseUUIDPipe,
-  ValidationPipe,
-  UsePipes,
 } from "@nestjs/common";
 import {
   ApiTags,
@@ -34,19 +32,6 @@ import {
 import { Task, TaskStatus } from "./entities/task.entity";
 import { Public } from "../../common/decorators/public.decorator";
 
-/**
- * BUG-V106-03 (QA 2026-12-01): global pipe enables implicit body conversion,
- * which stringifies object payloads ({title:{...}} -> "[object Object]")
- * BEFORE validators run — polluted DB rows. Write routes use this strict pipe
- * (implicit conversion OFF): raw non-string bodies reach validators and are
- * rejected 400. Read routes keep the global pipe (query coercion untouched).
- */
-const strictBodyPipe = new ValidationPipe({
-  whitelist: true,
-  forbidNonWhitelisted: true,
-  transform: true,
-});
-
 @ApiTags("tasks")
 @ApiBearerAuth()
 @Controller("tasks")
@@ -57,7 +42,6 @@ export class TaskController {
   ) {}
 
   @Post()
-  @UsePipes(strictBodyPipe)
   @ApiOperation({ summary: "Create a new task" })
   async create(
     @Body() createTaskDto: CreateTaskDto,
@@ -133,7 +117,6 @@ export class TaskController {
   }
 
   @Put(":id")
-  @UsePipes(strictBodyPipe)
   @ApiOperation({ summary: "Update task (PUT)" })
   async updatePut(
     @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
@@ -144,7 +127,6 @@ export class TaskController {
   }
 
   @Patch(":id")
-  @UsePipes(strictBodyPipe)
   @ApiOperation({ summary: "Update task" })
   async update(
     @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
@@ -155,7 +137,6 @@ export class TaskController {
   }
 
   @Patch(":id/progress")
-  @UsePipes(strictBodyPipe)
   @ApiOperation({ summary: "Update task progress" })
   async updateProgress(
     @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
@@ -166,7 +147,6 @@ export class TaskController {
   }
 
   @Patch(":id/status")
-  @UsePipes(strictBodyPipe)
   @ApiOperation({ summary: "Update task status" })
   async updateStatus(
     @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
