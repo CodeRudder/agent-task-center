@@ -8,7 +8,7 @@ import {
   Query,
   UseGuards,
   Request,
-
+  BadRequestException,
 } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { ApiTokenGuard } from '../auth/guards/api-token.guard';
@@ -93,12 +93,7 @@ export class AgentNotificationsController {
       };
     }
 
-    return {
-      success: false,
-      error: {
-        code: 'BAD_REQUEST',
-        message: '请提供notificationIds或设置markAll为true',
-      },
-    };
+    // 邻居债并入(Architect批准): 200+body-error -> HTTP 400
+    throw new BadRequestException('请提供notificationIds或设置markAll为true');
   }
 }
