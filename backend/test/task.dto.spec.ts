@@ -43,13 +43,19 @@ describe('Task DTO validation (P2 progress field contract)', () => {
     expect(errors.some((e) => e.property === 'progress')).toBe(true);
   });
 
-  it('should_accept_progress_on_update_task_dto_per_current_contract', async () => {
-    // Current API contract: PATCH /:id accepts progress (0-100).
-    // NOTE: architect §1.2 Defect B (status field must move to /status endpoint)
-    // is a tracked V5.0 change — do not lock either way until review decision.
+  it('should_accept_progress_with_expectedVersion_on_update_task_dto', async () => {
+    // §8.1 contract: expectedVersion required (optimistic lock), progress 0-100 allowed.
+    const { UpdateTaskDto } = await import('../src/modules/task/dto/task.dto');
+    const dto = plainToInstance(UpdateTaskDto, { expectedVersion: 1, title: 'x', progress: 50 });
+    const errors = await validate(dto);
+    expect(errors).toHaveLength(0);
+  });
+
+  it('should_reject_update_task_dto_without_expectedVersion', async () => {
+    // VERSION_MISSING -> 400 (frontend task.service contract note)
     const { UpdateTaskDto } = await import('../src/modules/task/dto/task.dto');
     const dto = plainToInstance(UpdateTaskDto, { title: 'x', progress: 50 });
     const errors = await validate(dto);
-    expect(errors).toHaveLength(0);
+    expect(errors.some((e) => e.property === 'expectedVersion')).toBe(true);
   });
 });

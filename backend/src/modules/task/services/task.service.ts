@@ -1,5 +1,6 @@
 import {
   Injectable,
+  ConflictException,
   NotFoundException,
   BadRequestException,
   ForbiddenException,
@@ -171,16 +172,45 @@ export class TaskService {
       await this.assertAssigneeExists(updateTaskDto.assigneeId);
     }
 
-    // Optimistic locking
-    const updateData: any = { ...updateTaskDto };
-    if (updateTaskDto.dueDate) {
-      updateData.dueDate = new Date(updateTaskDto.dueDate);
+    // Defect A fix (v5-task-edit-api §8.2): repository.update() bypasses
+    // @VersionColumn — concurrent edits silently overwrote each other.
+    // Atomic single-statement UPDATE guarded by expectedVersion instead.
+    const { expectedVersion, ...changes } = updateTaskDto as UpdateTaskDto & {
+      expectedVersion: number;
+    };
+    const updateData: any = { ...changes };
+    if (changes.dueDate) {
+      updateData.dueDate = new Date(changes.dueDate);
     }
+    updateData.version = expectedVersion + 1;
 
-    const result = await this.taskRepository.update(id, updateData);
+    const result = await this.taskRepository
+      .createQueryBuilder()
+      .update(Task)
+      .set(updateData)
+      .where("id = :id AND version = :expectedVersion", { id, expectedVersion })
+      .execute();
 
     if (result.affected === 0) {
-      throw new BadRequestException("Task update failed - version conflict");
+      const existing = await this.taskRepository.findOne({ where: { id } });
+      if (!existing || existing.deletedAt) {
+        throw new NotFoundException(`Task with ID ${id} not found`);
+      }
+      // Version mismatch -> 409 + current version (§3.3 contract)
+      throw new ConflictException({
+        message: "Task was modified by someone else, please refresh and retry",
+        error: {
+          code: "VERSION_CONFLICT",
+          message: "任务已被他人修改，请刷新后重试",
+          details: [
+            { field: "currentVersion", message: String(existing.version) },
+            {
+              field: "serverUpdatedAt",
+              message: new Date(existing.updatedAt).toISOString(),
+            },
+          ],
+        },
+      });
     }
 
     return this.findOne(id);
