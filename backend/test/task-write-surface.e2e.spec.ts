@@ -32,7 +32,14 @@ describe('Task Write-Surface E2E (controller-binding lock)', () => {
   let outsiderToken: string;
   let assigneeUserId: string;
 
-  let mainTaskId: string;      // PUT/PATCH/progress + 403 arena
+  let mainTaskId: string;
+  // optimistic-lock version chain (main@592fa48+): positive writes bump, tests track
+  let version = 1;
+  // adv: positive writes consume + advance (DB bumps on success);
+  // cur: negative cases pin CURRENT version so 403/404 comes from the access
+  // gate, never from a 400/409 version artifact.
+  const adv = () => ({ expectedVersion: version++ });
+  const cur = () => ({ expectedVersion: version });
   let statusTaskIds: string[]; // one fresh 'todo' task per identity (todo->in_progress)
   let delTaskIds: string[];    // one fresh task per identity for DELETE positive
 
@@ -105,6 +112,13 @@ describe('Task Write-Surface E2E (controller-binding lock)', () => {
     };
 
     mainTaskId = await createTask(`ws-main-${runId}`, true);
+    // main@592fa48+: UpdateTaskDto requires expectedVersion (optimistic lock).
+    // Sequential positive writes each bump version; tests track the chain.
+    const mainView = await request(app.getHttpServer())
+      .get(`/api/v1/tasks/${mainTaskId}`)
+      .set(as(creatorToken))
+      .expect(200);
+    version = mainView.body.data.version ?? 1;
     statusTaskIds = [ // assigneeId attached: assignee must pass the T1 predicate too
       await createTask(`ws-st-creator-${runId}`, true),
       await createTask(`ws-st-assignee-${runId}`, true),
@@ -126,7 +140,7 @@ describe('Task Write-Surface E2E (controller-binding lock)', () => {
       const res = await request(app.getHttpServer())
         .put(`/api/v1/tasks/${mainTaskId}`)
         .set(as(creatorToken))
-        .send({ title: `ws-put-creator-${runId}` })
+        .send({ title: `ws-put-creator-${runId}`, ...adv() })
         .expect(200);
       expect(res.body.data.id).toBe(mainTaskId);
     });
@@ -134,7 +148,7 @@ describe('Task Write-Surface E2E (controller-binding lock)', () => {
       const res = await request(app.getHttpServer())
         .put(`/api/v1/tasks/${mainTaskId}`)
         .set(as(assigneeToken))
-        .send({ title: `ws-put-assignee-${runId}` })
+        .send({ title: `ws-put-assignee-${runId}`, ...adv() })
         .expect(200);
       expect(res.body.data.id).toBe(mainTaskId);
     });
@@ -142,7 +156,7 @@ describe('Task Write-Surface E2E (controller-binding lock)', () => {
       const res = await request(app.getHttpServer())
         .put(`/api/v1/tasks/${mainTaskId}`)
         .set(as(adminToken))
-        .send({ title: `ws-put-admin-${runId}` })
+        .send({ title: `ws-put-admin-${runId}`, ...adv() })
         .expect(200);
       expect(res.body.data.id).toBe(mainTaskId);
     });
@@ -150,7 +164,7 @@ describe('Task Write-Surface E2E (controller-binding lock)', () => {
       const res = await request(app.getHttpServer())
         .put(`/api/v1/tasks/${mainTaskId}`)
         .set(as(outsiderToken))
-        .send({ title: `ws-put-outsider-${runId}` })
+        .send({ title: `ws-put-outsider-${runId}`, ...cur() }) // valid version: 403 must come from the gate, not 400
         .expect(403);
       expect(res.body.data).toBeUndefined();
       expect(res.body.statusCode).toBe(403);
@@ -162,7 +176,7 @@ describe('Task Write-Surface E2E (controller-binding lock)', () => {
       const res = await request(app.getHttpServer())
         .patch(`/api/v1/tasks/${mainTaskId}`)
         .set(as(creatorToken))
-        .send({ title: `ws-patch-creator-${runId}` })
+        .send({ title: `ws-patch-creator-${runId}`, ...adv() })
         .expect(200);
       expect(res.body.data.id).toBe(mainTaskId);
     });
@@ -170,7 +184,7 @@ describe('Task Write-Surface E2E (controller-binding lock)', () => {
       const res = await request(app.getHttpServer())
         .patch(`/api/v1/tasks/${mainTaskId}`)
         .set(as(assigneeToken))
-        .send({ title: `ws-patch-assignee-${runId}` })
+        .send({ title: `ws-patch-assignee-${runId}`, ...adv() })
         .expect(200);
       expect(res.body.data.id).toBe(mainTaskId);
     });
@@ -178,7 +192,7 @@ describe('Task Write-Surface E2E (controller-binding lock)', () => {
       const res = await request(app.getHttpServer())
         .patch(`/api/v1/tasks/${mainTaskId}`)
         .set(as(adminToken))
-        .send({ title: `ws-patch-admin-${runId}` })
+        .send({ title: `ws-patch-admin-${runId}`, ...adv() })
         .expect(200);
       expect(res.body.data.id).toBe(mainTaskId);
     });
@@ -186,7 +200,7 @@ describe('Task Write-Surface E2E (controller-binding lock)', () => {
       const res = await request(app.getHttpServer())
         .patch(`/api/v1/tasks/${mainTaskId}`)
         .set(as(outsiderToken))
-        .send({ title: `ws-patch-outsider-${runId}` })
+        .send({ title: `ws-patch-outsider-${runId}`, ...cur() }) // valid version: 403 must come from the gate
         .expect(403);
       expect(res.body.data).toBeUndefined();
       expect(res.body.statusCode).toBe(403);
