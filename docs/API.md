@@ -315,6 +315,86 @@ Authorization: Bearer <JWT_TOKEN>
 
 ---
 
+## Agents API (Admin)
+
+> **TD-005 信封单层契约** (2026-12-02 起)：本域所有成功响应载荷直接位于 `data` 一层（`resp.data.data === undefined`），错误走统一错误体（真实 HTTP 状态码，无 200 包错）。全局 envelope：`{success, statusCode, message, data, timestamp}`。
+
+**鉴权**：JWT Bearer + admin 角色（`RolesGuard`）。
+
+### 1. List Agents
+
+#### GET /api/v1/agents
+
+**Response**:
+```json
+{
+  "success": true,
+  "statusCode": 200,
+  "message": "Success",
+  "data": {
+    "items": [ { "id": "...", "name": "...", "type": "DEVELOPER", "status": "ONLINE", "...": "..." } ],
+    "total": 1
+  },
+  "timestamp": "..."
+}
+```
+
+### 2. Get Agent
+
+#### GET /api/v1/agents/:id
+
+`data` = Agent 单体对象（单层，无嵌套）。
+
+### 3. Create Agent
+
+#### POST /api/v1/agents
+
+**Request body**（DTO 白名单字段，多余字段 400）:
+```json
+{ "name": "agent-1", "type": "DEVELOPER", "maxConcurrentTasks": 5, "expiresInDays": 30 }
+```
+
+`data` = 创建后的 Agent 对象。`AgentType` 枚举：DEVELOPER/DESIGNER/QA/ARCHITECT/PM/DEVOPS。
+
+### 4. Update Agent
+
+#### PUT /api/v1/agents/:id
+
+**Request body**：CreateAgentDto 的 Partial + `status?: ONLINE|OFFLINE|BUSY`。`data` = 更新后的 Agent 对象。
+
+### 5. Generate API Token
+
+#### POST /api/v1/agents/:id/api-token
+
+**Request body**: `{ "expiresInDays": 7 | 30 | 90 }`（可省略=默认档）
+
+**Success `data`**:
+```json
+{ "token": "at_...", "keyId": "...", "expiresAt": "..." }
+```
+明文 Token 仅此一次显示。
+
+**错误契约（TD-005 A2 归一）**：`expiresInDays` 非离散档 → **HTTP 400** + 统一错误体（`success:false`），不再返回 200 包错。
+
+### 6. Revoke API Token
+
+#### DELETE /api/v1/agents/:id/api-token
+
+返回 200，`data` = `{ "message": "API Token revoked successfully" }`。
+
+### 7. Regenerate API Token
+
+#### POST /api/v1/agents/:id/api-token/regenerate
+
+同 Generate（含同一 400 错误契约），`data` = 新 `{token, keyId, expiresAt}`。
+
+### 契约变更说明
+
+- **2026-12-02 (TD-005)**：agents 域 7 路由由手工双层包装（`data.data`）改为单层（载荷直接在 `data`）；token 生成/再生成的非法 `expiresInDays` 由 200 包错改为真实 400。**前端消费方需同步删内层 unwrap（TD-005 B 件，同 cut 原子部署）。**
+- **观察清单（范围外，v1.3 决策项）**：agent-api 面 15 处 + attachments 5 处 + admin 1 处 + auth 4 处 + task 1 处仍为手工包装扩展面。agent-api 面是外部 API token 消费者契约，撕包 = breaking change，需契约版本化或下线通知后独立决策。
+
+---
+
 ## Error Responses
 
 ### 400 Bad Request
