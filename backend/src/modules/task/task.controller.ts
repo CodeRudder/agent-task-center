@@ -238,6 +238,7 @@ export class TaskController {
     @Request() req: any,
   ) {
     await this.commentService.remove(req.user.id, commentId); // theirs签名(userId, commentId)
-    return { success: true };
+    // TD-006: 返裸payload, 全局envelope单层包装(勿手工双包)
+    return { message: 'Comment deleted successfully' };
   }
 }

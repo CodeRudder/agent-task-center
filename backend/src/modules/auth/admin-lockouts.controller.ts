@@ -12,7 +12,8 @@ export class AdminLockoutsController {
   @UseGuards(RolesGuard)
   @Roles('admin')
   async preview(@Param('email') email: string) {
-    return { success: true, data: await this.lockout.preview(email) };
+    // TD-006: 返裸preview, 全局envelope单层包装(勿手工双包)
+    return this.lockout.preview(email);
   }
 
   @Delete(':email')
@@ -21,6 +22,7 @@ export class AdminLockoutsController {
   async unlock(@Param('email') email: string, @Request() req: { user?: { id?: string; email?: string } }) {
     const operator = req.user?.email || req.user?.id || 'unknown';
     const removed = await this.lockout.adminUnlock(email, operator);
-    return { success: true, data: { removed } };
+    // TD-006: 返裸payload, 全局envelope单层包装(勿手工双包)
+    return { removed };
   }
 }

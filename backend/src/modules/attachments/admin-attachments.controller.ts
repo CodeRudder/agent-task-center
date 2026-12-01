@@ -15,7 +15,8 @@ export class AdminAttachmentsController {
   @Roles('admin') // TD-004: 清扫面admin限定(共享基础设施操作)
   async preview() {
     const report = await this.sweeper.scan();
-    return { success: true, data: report };
+    // TD-006: 返裸report, 全局envelope单层包装(勿手工双包)
+    return report;
   }
 
   @Post('orphans/sweep')
@@ -23,6 +24,7 @@ export class AdminAttachmentsController {
   @Roles('admin') // 同上; body.dryRun=true可覆盖默认(env)只观测
   async sweep(@Body() body: { dryRun?: boolean }) {
     const result = await this.sweeper.sweep(body?.dryRun);
-    return { success: true, data: result };
+    // TD-006: 返裸result, 全局envelope单层包装(勿手工双包)
+    return result;
   }
 }

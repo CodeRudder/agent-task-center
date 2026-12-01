@@ -34,7 +34,8 @@ describe('AdminLockoutsController (HTTP binding e2e)', () => {
     // operator链在guard-through场景落'unknown' — 关键断言: 路由200而非500(req.user炸)
     const res = await supertest(app.getHttpServer()).delete('/admin/lockouts/x@sprint.local');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ success: true, data: { removed: true } });
+    // TD-006: handler返裸payload — 本spec无全局interceptor, body即handler返回
+    expect(res.body).toEqual({ removed: true });
     expect(redis.del).toHaveBeenCalledWith('lockout:lock:user:x@sprint.local');
   });
 
@@ -43,6 +44,7 @@ describe('AdminLockoutsController (HTTP binding e2e)', () => {
     redis.ttl.mockResolvedValue(900);
     const res = await supertest(app.getHttpServer()).get('/admin/lockouts/y@sprint.local');
     expect(res.status).toBe(200);
-    expect(res.body.data).toEqual({ locked: true, ttlSec: 900 });
+    // TD-006: handler返裸preview对象
+    expect(res.body).toEqual({ locked: true, ttlSec: 900 });
   });
 });
