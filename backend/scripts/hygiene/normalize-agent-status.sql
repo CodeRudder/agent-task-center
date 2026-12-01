@@ -11,21 +11,25 @@
 --   PROD (5434)                - rides the v1.1.3.1/v1.1.4 ops train
 --
 -- [1] pre-count (expect 0 after first run)
-SELECT status, COUNT(*) FROM agents
- WHERE status IN ('online', 'offline', 'busy')
- GROUP BY status;
+SELECT status::text AS status, COUNT(*) FROM agents
+ WHERE status::text IN ('online', 'offline', 'busy')
+ GROUP BY status::text;
 
--- [2] normalize (idempotent - uppercase of valid members only)
-UPDATE agents SET status = UPPER(status), updated_at = now()
- WHERE status IN ('online', 'offline', 'busy');
+-- [2] normalize (idempotent; column is enum type -> cast via text)
+-- NOTE: agents_status_enum itself carries 6 labels ({online,offline,busy,ONLINE,OFFLINE,BUSY})
+-- - legacy ALTER added lowercase members; PostgreSQL cannot DROP enum labels, so the
+--   TYPE keeps 6 labels (harmless: entity writes uppercase only). Data-level normalize
+--   is the actual fix; TypeORM entity enum guards new writes.
+UPDATE agents SET status = UPPER(status::text)::agents_status_enum, updated_at = now()
+ WHERE status::text IN ('online', 'offline', 'busy');
 
 -- [3] post-count (must return zero rows)
-SELECT status, COUNT(*) FROM agents
- WHERE status IN ('online', 'offline', 'busy')
- GROUP BY status;
+SELECT status::text AS status, COUNT(*) FROM agents
+ WHERE status::text IN ('online', 'offline', 'busy')
+ GROUP BY status::text;
 
 -- [4] invariant check: tallies partition the corpus
 SELECT COUNT(*) AS total,
-       COUNT(*) FILTER (WHERE status IN ('ONLINE','OFFLINE','BUSY')) AS in_enum
+       COUNT(*) FILTER (WHERE status::text IN ('ONLINE','OFFLINE','BUSY')) AS in_enum
   FROM agents;
 -- total must equal in_enum
