@@ -1,4 +1,4 @@
-import {
+import { BadRequestException,
   Controller,
   Get,
   Post,
@@ -23,6 +23,7 @@ import {
   CreateTaskDto,
   UpdateTaskDto,
   UpdateProgressDto,
+  QueryTaskDto,
 } from "./dto/task.dto";
 import {
   UpdateTaskStatusDto,
@@ -60,24 +61,10 @@ export class TaskController {
   @ApiQuery({ name: "page", required: false, type: Number })
   @ApiQuery({ name: "pageSize", required: false, type: Number })
   @ApiQuery({ name: "since", required: false, description: "Incremental query - only return tasks updated after this timestamp (ISO 8601)" })
-  async findAll(
-    @Query("status") status?: TaskStatus,
-    @Query("priority") priority?: TaskPriority,
-    @Query("assigneeId") assigneeId?: string,
-    @Query("search") search?: string,
-    @Query("page") page?: number,
-    @Query("pageSize") pageSize?: number,
-    @Query("since") since?: string,
-  ): Promise<{ items: Task[]; total: number }> {
-    return this.taskService.findAll({
-      status,
-      priority,
-      assigneeId,
-      search,
-      page: page ? Number(page) : 1,
-      pageSize: pageSize ? Number(pageSize) : 10,
-      since,
-    });
+  async findAll(@Query() query: QueryTaskDto): Promise<{ items: Task[]; total: number }> {
+    // DTO化 (BUG-V106-04/-05): whitelist+numeric guards live in QueryTaskDto.
+    // Legacy keys (tags/parentId/sortBy/sortOrder) are accepted-and-ignored there.
+    return this.taskService.findAll({ ...query });
   }
 
   @Get('incremental')
@@ -98,9 +85,14 @@ export class TaskController {
     @Query('sortBy') sortBy?: string,
     @Query('sortOrder') sortOrder?: 'ASC' | 'DESC',
   ): Promise<{ data: Task[]; hasMore: boolean; nextCursor: string | null }> {
+    // BUG-V106-05 same-domain closure: negative/non-int limit previously hit skip/take -> 500
+    const parsedLimit = limit === undefined ? 20 : Number(limit);
+    if (!Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > 100) {
+      throw new BadRequestException('limit must be an integer between 1 and 100');
+    }
     return this.taskService.findIncremental({
       since,
-      limit: limit ? Number(limit) : 20,
+      limit: parsedLimit,
       status,
       priority,
       assigneeId,

@@ -9,7 +9,7 @@ import {
   IsUUID,
   Length,
 } from 'class-validator';
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   Validate,
@@ -137,17 +137,27 @@ export class UpdateProgressDto {
   progress: number;
 }
 
+/**
+ * GET /tasks query params (BUG-V106-04/-05, v1.0.7 DTO化 — replaces 7 inline @Query).
+ *
+ * Caller-surface whitelist: frontend taskService.getTasks spreads
+ * {...TaskFilters, ...TaskSorting, page, pageSize} — tags/parentId/sortBy/
+ * sortOrder are accepted-and-ignored (previously legal, D-team red line: no new 400).
+ * Strict 400 applies ONLY to consumed params:
+ *   - page/pageSize: @Type(Number) + int + 1..100 (BUG-V106-05: -5 previously -> 500
+ *     via skip/take; page=0 previously silently swallowed to 1 -> now 400, approved)
+ *   - status/priority: enum (BUG-V106-04: priority was never bound before v1.0.7)
+ *
+ * NOTE: do NOT put the PATCH-immutability status constraint here — on GET,
+ * status is a legitimate filter (PATCH guard lives on UpdateTaskDto, §4.4).
+ */
 export class QueryTaskDto {
-  @ApiPropertyOptional({
-      enum: TaskStatus,
-      description: 'DEPRECATED (§4.4 Defect B): status changes MUST go through PATCH /tasks/:id/status. Any presence here -> 400 TASK_STATUS_IMMUTABLE_HERE',
-      deprecated: true,
-    })
-  @ValidateIf((_, value) => value !== undefined)
-  @Validate(StatusImmutableHereConstraint)
+  @ApiPropertyOptional({ enum: TaskStatus })
+  @IsOptional()
+  @IsEnum(TaskStatus)
   status?: TaskStatus;
 
-  @ApiPropertyOptional({ enum: TaskPriority })
+  @ApiPropertyOptional({ enum: TaskPriority, description: 'v1.0.7 BUG-V106-04: filter now actually applied (was silently ignored)' })
   @IsOptional()
   @IsEnum(TaskPriority)
   priority?: TaskPriority;
@@ -157,18 +167,51 @@ export class QueryTaskDto {
   @IsUUID()
   assigneeId?: string;
 
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  search?: string;
+
+  @ApiPropertyOptional({ description: 'Cursor ISO timestamp — tasks updated after this' })
+  @IsOptional()
+  @IsString()
+  since?: string;
+
   @ApiPropertyOptional({ minimum: 1, default: 1 })
   @IsOptional()
+  @Type(() => Number)
   @IsInt()
   @Min(1)
-  page?: number;
+  page?: number = 1;
 
-  @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 20 })
+  @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 10 })
   @IsOptional()
+  @Type(() => Number)
   @IsInt()
   @Min(1)
   @Max(100)
-  pageSize?: number;
+  pageSize?: number = 10;
+
+  // ---- accepted-and-ignored legacy surface (previously legal, must stay non-400) ----
+
+  @ApiPropertyOptional({ description: 'V5.2 P0 subtask filter — accepted, currently ignored by findAll' })
+  @IsOptional()
+  @IsString()
+  parentId?: string;
+
+  @ApiPropertyOptional({ type: [String], description: 'Accepted, currently ignored by findAll' })
+  @IsOptional()
+  tags?: string[];
+
+  @ApiPropertyOptional({ description: 'Accepted, ignored (findAll sorts createdAt DESC fixed)' })
+  @IsOptional()
+  @IsString()
+  sortBy?: string;
+
+  @ApiPropertyOptional({ description: 'Accepted, ignored' })
+  @IsOptional()
+  @IsString()
+  sortOrder?: string;
 }
 
 export class UpdateTaskStatusDto {
