@@ -351,7 +351,7 @@ Authorization: Bearer <JWT_TOKEN>
 
 **Request body**（DTO 白名单字段，多余字段 400）:
 ```json
-{ "name": "agent-1", "type": "DEVELOPER", "maxConcurrentTasks": 5, "expiresInDays": 30 }
+{ "name": "agent-1", "type": "DEVELOPER", "maxConcurrentTasks": 5 }
 ```
 
 `data` = 创建后的 Agent 对象。`AgentType` 枚举：DEVELOPER/DESIGNER/QA/ARCHITECT/PM/DEVOPS。
