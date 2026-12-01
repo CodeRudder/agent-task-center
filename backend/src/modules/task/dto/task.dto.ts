@@ -9,8 +9,28 @@ import {
   IsUUID,
   Length,
 } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  Validate,
+  ValidateIf,
+  ValidatorConstraint,
+  ValidatorConstraintInterface,
+  ValidationArguments,
+} from 'class-validator';
 import { TaskStatus, TaskPriority } from '../entities/task.entity';
+
+/** §4.4 Defect B: any presence of `status` in PATCH /tasks/:id is a contract violation */
+@ValidatorConstraint({ name: 'statusImmutableHere', async: false })
+export class StatusImmutableHereConstraint implements ValidatorConstraintInterface {
+  validate(): boolean {
+    return false; // presence itself is the violation, value is irrelevant
+  }
+
+  defaultMessage(args?: ValidationArguments): string {
+    return 'TASK_STATUS_IMMUTABLE_HERE: status cannot be changed via PATCH /tasks/:id — use PATCH /tasks/:id/status (§4.4)';
+  }
+}
 
 export class CreateTaskDto {
   @ApiProperty({ example: 'Implement user authentication', minLength: 1, maxLength: 100 })
@@ -58,24 +78,31 @@ export class CreateTaskDto {
 }
 
 export class UpdateTaskDto {
-  @ApiProperty({ minimum: 1, description: '乐观锁版本号（GET /tasks/:id 返回的version，并发冲突返回409）' })
-  @IsInt()
-  @Min(1)
+  @ApiProperty({ minimum: 1, description: '乐观锁版本号（GET /tasks/:id 返回的version，缺失=400 VERSION_MISSING，并发冲突=409）' })
+  @IsInt({ message: 'VERSION_MISSING: expectedVersion (int >= 1) is required for optimistic locking (§3.2)' })
+  @Min(1, { message: 'VERSION_MISSING: expectedVersion must be >= 1 (§3.2)' })
   expectedVersion: number;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ minLength: 1, maxLength: 100 })
   @IsOptional()
   @IsString()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @Length(1, 100, { message: 'Title must be between 1 and 100 characters (blank/whitespace-only rejected)' })
   title?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ maxLength: 2000, nullable: true })
   @IsOptional()
   @IsString()
+  @Length(0, 2000, { message: 'Description must be at most 2000 characters' })
   description?: string;
 
-  @ApiPropertyOptional({ enum: TaskStatus })
-  @IsOptional()
-  @IsEnum(TaskStatus)
+  @ApiPropertyOptional({
+      enum: TaskStatus,
+      description: 'DEPRECATED (§4.4 Defect B): status changes MUST go through PATCH /tasks/:id/status. Any presence here -> 400 TASK_STATUS_IMMUTABLE_HERE',
+      deprecated: true,
+    })
+  @ValidateIf((_, value) => value !== undefined)
+  @Validate(StatusImmutableHereConstraint)
   status?: TaskStatus;
 
   @ApiPropertyOptional({ enum: TaskPriority })
@@ -110,9 +137,13 @@ export class UpdateProgressDto {
 }
 
 export class QueryTaskDto {
-  @ApiPropertyOptional({ enum: TaskStatus })
-  @IsOptional()
-  @IsEnum(TaskStatus)
+  @ApiPropertyOptional({
+      enum: TaskStatus,
+      description: 'DEPRECATED (§4.4 Defect B): status changes MUST go through PATCH /tasks/:id/status. Any presence here -> 400 TASK_STATUS_IMMUTABLE_HERE',
+      deprecated: true,
+    })
+  @ValidateIf((_, value) => value !== undefined)
+  @Validate(StatusImmutableHereConstraint)
   status?: TaskStatus;
 
   @ApiPropertyOptional({ enum: TaskPriority })
