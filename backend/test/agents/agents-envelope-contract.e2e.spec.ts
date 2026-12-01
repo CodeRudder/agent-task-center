@@ -154,6 +154,18 @@ describe('Agents Envelope Contract E2E (TD-005 A3)', () => {
     expect(res.body.data.success).toBeUndefined();
   });
 
+  it('GET /admin/agents — admin兼容端点载荷单层 (V1/A8附录A)', async () => {
+    const res = await request(app.getHttpServer())
+      .get('/api/v1/admin/agents')
+      .set(as(adminToken))
+      .expect(200);
+    expect(res.body.success).toBe(true);
+    expect(Array.isArray(res.body.data.items)).toBe(true);
+    expect(typeof res.body.data.total).toBe('number');
+    expect(res.body.data.data).toBeUndefined();
+    expect(res.body.data.success).toBeUndefined();
+  });
+
   it('POST /agents/:id/api-token — expiresInDays非法 -> 400真码+统一错误体 (V2)', async () => {
     const res = await request(app.getHttpServer())
       .post(`/api/v1/agents/${createdAgentId}/api-token`)

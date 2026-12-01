@@ -319,6 +319,8 @@ Authorization: Bearer <JWT_TOKEN>
 
 > **TD-005 信封单层契约** (2026-12-02 起)：本域所有成功响应载荷直接位于 `data` 一层（`resp.data.data === undefined`），错误走统一错误体（真实 HTTP 状态码，无 200 包错）。全局 envelope：`{success, statusCode, message, data, timestamp}`。
 
+> **A8 附录A补充** (2026-12-02)：`GET /api/v1/admin/agents`（admin 兼容端点，仅 JwtAuthGuard 无角色闸，全认证用户可达）同批撕手工包——载荷同样单层位于 `data`，与 agents 域单一契约收敛，无双 unwrap 例外。
+
 **鉴权**：JWT Bearer + admin 角色（`RolesGuard`）。
 
 ### 1. List Agents

@@ -19,12 +19,7 @@ export class AdminController {
   @Get('agents')
   @ApiOperation({ summary: 'Get all agents (admin compatibility endpoint)' })
   async getAgents(@Query() query: QueryAgentDto) {
-    const result = await this.agentsService.findAll(query);
-    
-    return {
-      success: true,
-      data: result,
-      timestamp: new Date().toISOString(),
-    };
+    // TD-005 A8: 返裸DTO, 全局envelope单层包装(勿手工双包) — 附录A裁定8路由收敛
+    return this.agentsService.findAll(query);
   }
 }
