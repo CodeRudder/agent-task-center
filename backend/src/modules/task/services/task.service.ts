@@ -7,7 +7,7 @@ import {
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository, DataSource } from "typeorm";
-import { Task, TaskStatus } from "../entities/task.entity";
+import { TaskPriority, Task, TaskStatus } from "../entities/task.entity";
 import { TaskStatusHistory, ChangedByType } from "../entities/task-status-history.entity";
 import { TaskStatusMachineService } from "./task-status-machine.service";
 import { canAccessTask, TaskAccessSubject } from "./task-access";
@@ -66,13 +66,14 @@ export class TaskService {
 
   async findAll(options: {
     status?: TaskStatus;
+    priority?: TaskPriority; // BUG-V106-04: GET /tasks priority filter (was silently ignored)
     assigneeId?: string;
     search?: string; // 搜索参数
     page?: number;
     pageSize?: number;
     since?: string; // Phase 1: 增量查询 - 只返回指定时间后更新的任务
   }): Promise<{ items: Task[]; total: number }> {
-    const { status, assigneeId, search, page = 1, pageSize = 10, since } = options;
+    const { status, priority, assigneeId, search, page = 1, pageSize = 10, since } = options;
 
     const queryBuilder = this.taskRepository
       .createQueryBuilder("task")
@@ -81,6 +82,11 @@ export class TaskService {
 
     if (status) {
       queryBuilder.andWhere("task.status = :status", { status });
+    }
+
+    // BUG-V106-04: priority filter (same pattern as findIncremental)
+    if (priority) {
+      queryBuilder.andWhere("task.priority = :priority", { priority });
     }
 
     if (assigneeId) {

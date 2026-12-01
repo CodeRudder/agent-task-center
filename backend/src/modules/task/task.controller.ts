@@ -29,7 +29,7 @@ import {
   GetStatusHistoriesQuery,
   StatusHistoriesResponse,
 } from "./dto/update-task-status.dto";
-import { Task, TaskStatus } from "./entities/task.entity";
+import { Task, TaskStatus, TaskPriority } from "./entities/task.entity";
 import { Public } from "../../common/decorators/public.decorator";
 
 @ApiTags("tasks")
@@ -54,6 +54,7 @@ export class TaskController {
   @Get()
   @ApiOperation({ summary: "Get all tasks with filters" })
   @ApiQuery({ name: "status", required: false, enum: TaskStatus })
+  @ApiQuery({ name: "priority", required: false, enum: TaskPriority })
   @ApiQuery({ name: "assigneeId", required: false })
   @ApiQuery({ name: "search", required: false, description: "Search in title and description" })
   @ApiQuery({ name: "page", required: false, type: Number })
@@ -61,6 +62,7 @@ export class TaskController {
   @ApiQuery({ name: "since", required: false, description: "Incremental query - only return tasks updated after this timestamp (ISO 8601)" })
   async findAll(
     @Query("status") status?: TaskStatus,
+    @Query("priority") priority?: TaskPriority,
     @Query("assigneeId") assigneeId?: string,
     @Query("search") search?: string,
     @Query("page") page?: number,
@@ -69,6 +71,7 @@ export class TaskController {
   ): Promise<{ items: Task[]; total: number }> {
     return this.taskService.findAll({
       status,
+      priority,
       assigneeId,
       search,
       page: page ? Number(page) : 1,
