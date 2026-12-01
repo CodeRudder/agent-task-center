@@ -149,3 +149,37 @@ describe('BUG-V106-01 regression: title null handling on PATCH /tasks/:id', () =
     expect(errors.some((e) => e.property === 'title')).toBe(true);
   });
 });
+
+describe('BUG-V106-03 regression: non-string title payloads (strict body pipe parity)', () => {
+  // task.controller write routes use strictBodyPipe (enableImplicitConversion OFF)
+  // — plainToInstance without that option mirrors the route behavior exactly.
+  // (Global pipe would stringify {title:{...}} -> '[object Object]' pre-validation.)
+
+  const strict = (cls: any, payload: any) =>
+    plainToInstance(cls, payload); // no enableImplicitConversion
+
+  it('should_reject_object_title_as_non_string_on_update', async () => {
+    const dto = strict(UpdateTaskDto, { expectedVersion: 1, title: { evil: 1 } });
+    const errors = await validate(dto);
+    expect(errors.some((e) => e.property === 'title')).toBe(true);
+    expect(errors.find((e) => e.property === 'title')?.constraints?.isString).toBeDefined();
+  });
+
+  it('should_reject_object_title_on_create', async () => {
+    const dto = strict(CreateTaskDto, { title: { evil: 1 } });
+    const errors = await validate(dto);
+    expect(errors.some((e) => e.property === 'title')).toBe(true);
+  });
+
+  it('should_reject_array_title_as_non_string_on_update', async () => {
+    const dto = strict(UpdateTaskDto, { expectedVersion: 1, title: ['nope'] });
+    const errors = await validate(dto);
+    expect(errors.some((e) => e.property === 'title')).toBe(true);
+  });
+
+  it('should_keep_string_title_passing_under_strict_transform', async () => {
+    const dto = strict(UpdateTaskDto, { expectedVersion: 1, title: 'ok title' });
+    const errors = await validate(dto);
+    expect(errors.some((e) => e.property === 'title')).toBe(false);
+  });
+});
