@@ -9,7 +9,7 @@
 |------|---------|------|--------|------|
 | PROD | http://localhost:3001 | — | postgres-prod `:5434/agent_task_prod`（prod_admin） | agent-task-backend-prod |
 | TEST | http://localhost:3102 | http://localhost:3103 | postgres-test `:5433/agent_task_test`（admin） | agent-task-backend-test |
-| DEV | http://localhost:3002（v1.0.0 旧栈） | — | postgres `:5432/agent_task`（admin） | agent-task-dev |
+| DEV | http://localhost:3002（v1.0.0 旧栈） | — | postgres `:5432/agent_task_dev`（admin） | agent-task-dev |
 
 > ⚠️ 旧文档写 PROD=5100、DEV/TEST=3103，均已过期。以本表为准；端口变更须同步更新本文档。
 
@@ -48,17 +48,18 @@
 
 ---
 
-## 🔧 开发环境（DEV）- 后端 3002（⚠️ 账密已失效）
+## 🔧 开发环境（DEV）- 后端 3002
 
-| 邮箱 | 密码 | 状态 |
-|------|------|------|
-| qa-admin@sprint.local | ❌ 未知（401） | 存在（admin），2026-11-30 后密码漂移 |
-| dev1@sprint.local | ❌ 未知（401） | 存在（user），同上 |
-| admin@example.com | ❌ 种子密码未生效（401） | 2026-03-03 存量，role 已降为 user |
+| 邮箱 | 密码 | 角色 | 用途 |
+|------|------|------|------|
+| admin@example.com | Admin123! | admin | DEV 管理员 |
+| user@example.com | User123! | user | DEV 普通用户 |
+| guest@example.com | Guest123! | guest | DEV 访客/低权限对照 |
 
-**实测结论**（2026-12-02）：QA `automation/api/.env.test` 记载的账密对当前 DEV 栈均返回 401（密码已漂移），且该文件指向的 `API_BASE_URL:3011` 已不存在（环境漂移）。凭证纪律：任何环境密码不落仓库文档正文。
-**处置建议**：DEV 栈为 v1.0.0 旧镜像，候 Ops 决定——①重新 seed（`backend/run-seed.ts`，目标库 5433 TEST 口径）或 ②SQL 重置 qa-admin 密码；重置前 DEV 视为无可用登录账号。
-**候选种子密码**（seed 脚本定义，重 seed 后生效）：admin@example.com/`Admin123!`、user@example.com/`User123!`、guest@example.com/`Guest123!`
+**验证状态**：✅ 三账号 2026-12-02 登录实测均 201（Ops SQL upsert seed 进 `agent_task_dev` 库后，Dev1 复验）。
+**环境要点**：DEV app 容器（v1.0.0 旧镜像）读的是 `agent_task_dev` 库——**不是** `agent_task` 库；排障时先核对 DB_DATABASE。
+**孤儿数据警示**：`agent_task` 库中的 qa-admin@sprint.local / dev1@sprint.local 等 sprint.local 账号为**孤儿数据**（app 不读该库），对 running stack 不适用，勿引用勿尝试登录。
+**QA 注意**：`automation/api/.env.test` 的 ADMIN/USER 账密与本表口径不一致且指向的 3011 端口已死——候 QA 按本表更新 .env.test（API_BASE_URL 改 http://localhost:3002）。
 
 ---
 
@@ -85,6 +86,7 @@ docker exec agent-task-postgres-test psql -U admin -d agent_task_test \
 | 日期 | 操作 | 操作人 |
 |------|------|--------|
 | 2026-12-02 | 三环境账密全面实测刷新：TEST 三账号 201 ✅；PROD 改为指向 600 凭据文件；DEV 判定账密失效候重置；端口表纠偏（3001/3102/3103/3002） | Claw2-Dev1 |
+| 2026-12-02 | DEV 节按 Ops 修复更新：agent_task_dev 三 seed 账号 201 复验 ✅；sprint.local 标注孤儿数据；DB 名纠偏 agent_task→agent_task_dev | Claw2-Dev1 |
 | 2026-03-19 | 创建文档，设置固定测试账号密码 | Claw2-Ops |
 | 2026-03-19 | 重置/设置早期账号（admin@prod.com 等，现已不存在） | Claw2-Ops |
 
