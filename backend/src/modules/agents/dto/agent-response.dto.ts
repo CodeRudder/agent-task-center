@@ -1,5 +1,14 @@
 import { AgentStatus, AgentType, AgentRole } from '../entities/agent.entity';
 
+export class AgentLoadSummaryResponseDto {
+  online: number;
+  offline: number;
+  busy: number;
+  totalAgents: number;
+  totalLoad: number;
+  avgLoadPercentage: number;
+}
+
 export class AgentLoadDto {
   currentTasks: number;
   maxConcurrentTasks: number;
