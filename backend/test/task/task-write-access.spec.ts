@@ -40,7 +40,7 @@ describe('T1 write-surface integrity (canAccessTask unified predicate)', () => {
       const module = await Test.createTestingModule({
         providers: [
           TaskService,
-          { provide: getRepositoryToken(Task), useValue: { findOne: jest.fn().mockResolvedValue({ ...task }), update: jest.fn().mockResolvedValue({ affected: 1 }), createQueryBuilder: jest.fn() } },
+          { provide: getRepositoryToken(Task), useValue: { findOne: jest.fn().mockResolvedValue({ ...task, deletedAt: null }), createQueryBuilder: jest.fn(() => ({ update: () => ({ set: () => ({ where: () => ({ execute: () => Promise.resolve({ affected: 1 }) }) }) }) })) } },
           { provide: getRepositoryToken(TaskStatusHistory), useValue: { create: jest.fn((x) => x), save: jest.fn(async (x) => x) } },
           { provide: TaskStatusMachineService, useValue: { validateTransition: jest.fn(), requireReason: jest.fn().mockReturnValue(false) } },
           { provide: DataSource, useValue: dataSource },
@@ -75,10 +75,10 @@ describe('T1 write-surface integrity (canAccessTask unified predicate)', () => {
 
     it('should_keep_update_gate_unified_via_canAccess', async () => {
       await expect(
-        svc.update('t1', { title: 'x' } as any, { id: 'stranger-3' }),
+        svc.update('t1', { title: 'x', expectedVersion: 1 } as any, { id: 'stranger-3' }),
       ).rejects.toThrow(ForbiddenException);
       await expect(
-        svc.update('t1', { title: 'x' } as any, { id: 'creator-1' }),
+        svc.update('t1', { title: 'x', expectedVersion: 1 } as any, { id: 'creator-1' }),
       ).resolves.toBeTruthy();
     });
   });

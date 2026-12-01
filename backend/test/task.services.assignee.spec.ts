@@ -54,17 +54,17 @@ describe('TaskService.assignee integrity (LIVE service, Architect C ruling)', ()
   });
 
   it('should_validate_explicit_reassign_in_update_and_skip_null_unassign', async () => {
-    const repo = { findOne: jest.fn().mockResolvedValue({ id: 't1', creatorId: AGENT, assigneeId: AGENT }), update: jest.fn().mockResolvedValue({ affected: 1 }), findOneOrFail: jest.fn().mockResolvedValue({ id: 't1' }) };
+    const repo = { findOne: jest.fn().mockResolvedValue({ id: 't1', creatorId: AGENT, assigneeId: AGENT, deletedAt: null, version: 1 }), update: jest.fn().mockResolvedValue({ affected: 1 }), findOneOrFail: jest.fn().mockResolvedValue({ id: 't1' }), createQueryBuilder: jest.fn(() => ({ update: () => ({ set: () => ({ where: () => ({ execute: () => Promise.resolve({ affected: 1 }) }) }) }) })) };
     (service as any).taskRepository = repo;
     // 改派到不存在者 → 400
     mockDataSource.query.mockResolvedValue([{ ok: false }]);
     await expect(
-      service.update('t1', { assigneeId: '99999999-9999-4999-8999-999999999999' } as any),
+      service.update('t1', { assigneeId: '99999999-9999-4999-8999-999999999999', expectedVersion: 1 } as any),
     ).rejects.toThrow(BadRequestException);
     // null=取消指派 → 不触发校验
     mockDataSource.query.mockClear();
     await expect(
-      service.update('t1', { assigneeId: null } as any),
+      service.update('t1', { assigneeId: null, expectedVersion: 1 } as any),
     ).resolves.toBeTruthy();
     expect(mockDataSource.query).not.toHaveBeenCalled();
   });

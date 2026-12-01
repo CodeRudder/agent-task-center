@@ -17,6 +17,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let message = 'Internal server error';
     let errors: any = undefined;
+    let error: any = undefined;
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
@@ -28,6 +29,8 @@ export class HttpExceptionFilter implements ExceptionFilter {
         const responseObj = exceptionResponse as any;
         message = responseObj.message || exception.message;
         errors = responseObj.errors;
+        // v5-task-edit-api §3.3: structured error body (e.g. VERSION_CONFLICT)
+        error = responseObj.error;
       }
     } else if (exception instanceof Error) {
       message = exception.message;
@@ -44,6 +47,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       message,
       timestamp: new Date().toISOString(),
       ...(errors && { errors }),
+      ...(error && { error }),
     };
 
     response.status(status).json(errorResponse);

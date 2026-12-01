@@ -58,6 +58,11 @@ export class CreateTaskDto {
 }
 
 export class UpdateTaskDto {
+  @ApiProperty({ minimum: 1, description: '乐观锁版本号（GET /tasks/:id 返回的version，并发冲突返回409）' })
+  @IsInt()
+  @Min(1)
+  expectedVersion: number;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()

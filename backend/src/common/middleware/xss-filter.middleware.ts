@@ -40,7 +40,9 @@ export class XssFilterMiddleware implements NestMiddleware {
     }
 
     if (Array.isArray(obj)) {
-      return obj.map(item => this.sanitizeObject(item));
+      return obj.map(item =>
+        typeof item === 'string' ? this.sanitizeString(item) : this.sanitizeObject(item),
+      );
     }
 
     const sanitized: any = {};
@@ -81,7 +83,7 @@ export class XssFilterMiddleware implements NestMiddleware {
       // Remove script tags
       .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
       // Remove event handlers
-      .replace(/on\w+\s*=\s*["'][^"']*["']/gi, '')
+      .replace(/on\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
       // Remove javascript: protocol
       .replace(/javascript\s*:/gi, '')
       // Remove data: protocol (potential XSS vector)
