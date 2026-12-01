@@ -11,6 +11,7 @@ import {
   HttpCode,
   HttpStatus,
   UseGuards,
+  BadRequestException,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { RolesGuard } from '../auth/guards/roles.guard';
@@ -37,15 +38,9 @@ export class AgentsController {
   ) {}
 
   @Get()
-  async findAll(
-    @Query() query: QueryAgentDto,
-  ): Promise<{ success: boolean; data: AgentListResponseDto; timestamp: string }> {
-    const result = await this.agentsService.findAll(query);
-    return {
-      success: true,
-      data: result,
-      timestamp: new Date().toISOString(),
-    };
+  async findAll(@Query() query: QueryAgentDto): Promise<AgentListResponseDto> {
+    // TD-005 A1: 返裸DTO, 全局envelope单层包装(勿手工双包)
+    return this.agentsService.findAll(query);
   }
 
   @Get('load-summary')
@@ -58,40 +53,24 @@ export class AgentsController {
   }
 
   @Get(':id')
-  async findOne(
-    @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<{ success: boolean; data: AgentResponseDto; timestamp: string }> {
-    const result = await this.agentsService.findOne(id);
-    return {
-      success: true,
-      data: result,
-      timestamp: new Date().toISOString(),
-    };
+  async findOne(@Param('id', ParseUUIDPipe) id: string): Promise<AgentResponseDto> {
+    // TD-005 A1: 返裸DTO, 全局envelope单层包装(勿手工双包)
+    return this.agentsService.findOne(id);
   }
 
   @Post()
-  async create(
-    @Body() createAgentDto: CreateAgentDto,
-  ): Promise<{ success: boolean; data: AgentResponseDto; timestamp: string }> {
-    const result = await this.agentsService.create(createAgentDto);
-    return {
-      success: true,
-      data: result,
-      timestamp: new Date().toISOString(),
-    };
+  async create(@Body() createAgentDto: CreateAgentDto): Promise<AgentResponseDto> {
+    // TD-005 A1: 返裸DTO, 全局envelope单层包装(勿手工双包)
+    return this.agentsService.create(createAgentDto);
   }
 
   @Put(':id')
   async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() updateAgentDto: UpdateAgentDto,
-  ): Promise<{ success: boolean; data: AgentResponseDto; timestamp: string }> {
-    const result = await this.agentsService.update(id, updateAgentDto);
-    return {
-      success: true,
-      data: result,
-      timestamp: new Date().toISOString(),
-    };
+  ): Promise<AgentResponseDto> {
+    // TD-005 A1: 返裸DTO, 全局envelope单层包装(勿手工双包)
+    return this.agentsService.update(id, updateAgentDto);
   }
 
   // V5: API Token管理端点
@@ -100,26 +79,17 @@ export class AgentsController {
   async generateApiToken(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: { expiresInDays?: number } = {},
-  ): Promise<{
-    success: boolean;
-    data?: { token: string; keyId: string; expiresAt: string | null };
-    error?: { code: string; message: string };
-    message?: string;
-    timestamp: string;
-  }> {
+  ): Promise<{ token: string; keyId: string; expiresAt: string | null }> {
     if (body?.expiresInDays !== undefined && ![7, 30, 90].includes(body.expiresInDays)) {
-      return { success: false, error: { code: 'BAD_REQUEST', message: 'expiresInDays仅允许: 7/30/90' }, timestamp: new Date().toISOString() };
+      // TD-005 A2: 错误契约归一 — 禁手工200包错, 走HttpException->全局filter统一错误体
+      throw new BadRequestException('expiresInDays仅允许: 7/30/90');
     }
     const generated = await this.apiTokenService.generateApiToken(id, body?.expiresInDays);
+    // TD-005 A1: 返裸载荷, 全局envelope单层包装(勿手工双包)
     return {
-      success: true,
-      data: {
-        token: generated.token,
-        keyId: generated.keyId,
-        expiresAt: generated.expiresAt ? generated.expiresAt.toISOString() : null,
-      },
-      message: `API Token generated successfully (plaintext shown only once, expiry ${body?.expiresInDays === undefined ? 'permanent' : body.expiresInDays + 'd'})`,
-      timestamp: new Date().toISOString(),
+      token: generated.token,
+      keyId: generated.keyId,
+      expiresAt: generated.expiresAt ? generated.expiresAt.toISOString() : null,
     };
   }
 
@@ -127,45 +97,29 @@ export class AgentsController {
   @HttpCode(HttpStatus.OK)
   async revokeApiToken(
     @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<{
-    success: boolean;
-    message: string;
-    timestamp: string;
-  }> {
+  ): Promise<{ message: string }> {
     await this.apiTokenService.revokeApiToken(id);
-    
-    return {
-      success: true,
-      message: 'API Token revoked successfully',
-      timestamp: new Date().toISOString(),
-    };
+
+    // TD-005 A1: 返裸载荷, 全局envelope单层包装(勿手工双包)
+    return { message: 'API Token revoked successfully' };
   }
 
   @Post(':id/api-token/regenerate')
   async regenerateApiToken(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: { expiresInDays?: number } = {},
-  ): Promise<{
-    success: boolean;
-    data?: { token: string; keyId: string; expiresAt: string | null };
-    error?: { code: string; message: string };
-    message?: string;
-    timestamp: string;
-  }> {
+  ): Promise<{ token: string; keyId: string; expiresAt: string | null }> {
     if (body?.expiresInDays !== undefined && ![7, 30, 90].includes(body.expiresInDays)) {
-      return { success: false, error: { code: 'BAD_REQUEST', message: 'expiresInDays仅允许: 7/30/90' }, timestamp: new Date().toISOString() };
+      // TD-005 A2: 错误契约归一 — 禁手工200包错, 走HttpException->全局filter统一错误体
+      throw new BadRequestException('expiresInDays仅允许: 7/30/90');
     }
     const generated = await this.apiTokenService.regenerateApiToken(id, body?.expiresInDays);
-    
+
+    // TD-005 A1: 返裸载荷, 全局envelope单层包装(勿手工双包)
     return {
-      success: true,
-      data: {
-        token: generated.token,
-        keyId: generated.keyId,
-        expiresAt: generated.expiresAt ? generated.expiresAt.toISOString() : null,
-      },
-      message: `API Token regenerated successfully (plaintext shown only once, expiry ${body?.expiresInDays === undefined ? 'permanent' : body.expiresInDays + 'd'})`,
-      timestamp: new Date().toISOString(),
+      token: generated.token,
+      keyId: generated.keyId,
+      expiresAt: generated.expiresAt ? generated.expiresAt.toISOString() : null,
     };
   }
 }
