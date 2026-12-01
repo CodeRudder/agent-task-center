@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Patch, Request, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Patch, Request, UseGuards , BadRequestException, NotFoundException } from '@nestjs/common';
 import { Public } from '../../common/decorators/public.decorator';
 import { ApiTokenGuard } from '../auth/guards/api-token.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
@@ -30,7 +30,8 @@ export class AgentMeController {
   @Get()
   async me(@Request() req: any) {
     const agent = await this.agentRepo.findOne({ where: { id: req.user.id } });
-    if (!agent) return { success: false, error: { code: 'NOT_FOUND', message: 'Agent不存在' } };
+    // 邻居债并入(Architect批准): 200+body-error -> HTTP 404
+    if (!agent) throw new NotFoundException('Agent不存在');
     const stats = await this.statsRepo.findOne({ where: { agentId: agent.id } });
     const storageBytes = await this.attachments.agentUsage(agent.id);
     return {
@@ -51,11 +52,12 @@ export class AgentMeController {
 
   @Patch('status')
   async updateStatus(@Request() req: any, @Body() body: { status?: string }) {
+    // P3卫生件(backlog#3a): 非法/空status从200+body-error归一为HTTP 400/404(全局过滤器envelope)
     if (!body?.status || !(body.status in SELF_STATUS_MAP)) {
-      return { success: false, error: { code: 'BAD_REQUEST', message: `status仅允许: ${Object.keys(SELF_STATUS_MAP).join('/')}` } };
+      throw new BadRequestException(`status仅允许: ${Object.keys(SELF_STATUS_MAP).join('/')}`);
     }
     const agent = await this.agentRepo.findOne({ where: { id: req.user.id } });
-    if (!agent) return { success: false, error: { code: 'NOT_FOUND', message: 'Agent不存在' } };
+    if (!agent) throw new NotFoundException('Agent不存在');
     agent.status = SELF_STATUS_MAP[body.status] as any;
     await this.agentRepo.save(agent);
     return { success: true, data: { id: agent.id, status: agent.status }, message: '状态已更新' };
