@@ -107,11 +107,13 @@ export class TaskController {
   }
 
   @Get(":id")
-  @ApiOperation({ summary: "Get task by ID" })
+  @ApiOperation({
+    summary: "Get task by ID (with nextStatuses/reasonRequired per §4.5)",
+  })
   async findOne(
     @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
-  ): Promise<Task> {
-    return this.taskService.findOne(id);
+  ) {
+    return this.taskService.findOneDetail(id);
   }
 
   @Put(":id")
@@ -157,6 +159,7 @@ export class TaskController {
       { id: req.user.id, role: req.user.role }, // TaskAccessSubject (P1: bare string made canAccessTask always-false)
       req.user.type || "user",
       dto.reason,
+      dto.expectedVersion,
     );
   }
 

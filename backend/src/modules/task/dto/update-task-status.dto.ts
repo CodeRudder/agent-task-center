@@ -1,8 +1,16 @@
-import { IsEnum, IsOptional, IsString, IsUUID } from "class-validator";
+import { IsEnum, IsInt, IsOptional, IsString, IsUUID, Min } from "class-validator";
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { TaskStatus } from "../entities/task.entity";
 
 export class UpdateTaskStatusDto {
+  @ApiProperty({
+    minimum: 1,
+    description: "乐观锁版本号（缺失=400 VERSION_MISSING，冲突=409 VERSION_CONFLICT §3.2/§3.3）",
+  })
+  @IsInt({ message: "VERSION_MISSING: expectedVersion (int >= 1) is required for status transitions (§3.2)" })
+  @Min(1, { message: "VERSION_MISSING: expectedVersion must be >= 1 (§3.2)" })
+  expectedVersion: number;
+
   @ApiProperty({
     description: "新状态",
     enum: TaskStatus,

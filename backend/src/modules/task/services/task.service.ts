@@ -252,6 +252,20 @@ export class TaskService {
   }
 
   /**
+   * §4.5: task detail + status-machine rendering fields for the frontend
+   */
+  async findOneDetail(
+    id: string,
+  ): Promise<Task & { nextStatuses: TaskStatus[]; reasonRequired: boolean }> {
+    const task = await this.findOne(id);
+    const nextStatuses = this.statusMachine.getNextStatuses(task.status);
+    const reasonRequired = nextStatuses.some((s) =>
+      this.statusMachine.requireReason(task.status, s),
+    );
+    return Object.assign(task, { nextStatuses, reasonRequired });
+  }
+
+  /**
    * 更新任务状态
    */
   async updateStatus(
@@ -260,6 +274,7 @@ export class TaskService {
     subject: TaskAccessSubject,
     userType: "user" | "agent" = "user",
     reason?: string,
+    expectedVersion?: number,
   ): Promise<Task> {
     // 使用事务确保数据一致性
     return this.dataSource.transaction(async (manager) => {
@@ -281,6 +296,24 @@ export class TaskService {
       }
 
       const oldStatus = task.status;
+
+      // §8.4: expectedVersion guard (404/409 per §3.3, same as PATCH /:id)
+      if (expectedVersion !== undefined && task.version !== expectedVersion) {
+        throw new ConflictException({
+          message: "Task was modified by someone else, please refresh and retry",
+          error: {
+            code: "VERSION_CONFLICT",
+            message: "任务已被他人修改，请刷新后重试",
+            details: [
+              { field: "currentVersion", message: String(task.version) },
+              {
+                field: "serverUpdatedAt",
+                message: new Date(task.updatedAt).toISOString(),
+              },
+            ],
+          },
+        });
+      }
 
       // 2. 验证状态流转
       this.statusMachine.validateTransition(oldStatus, newStatus);
