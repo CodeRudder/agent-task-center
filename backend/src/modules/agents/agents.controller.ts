@@ -12,7 +12,7 @@ import {
   HttpStatus,
   UseGuards,
 } from '@nestjs/common';
-import { ApiBearerAuth } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { AgentsService } from './agents.service';
@@ -23,6 +23,7 @@ import {
   QueryAgentDto,
   AgentResponseDto,
   AgentListResponseDto,
+  AgentLoadSummaryResponseDto,
 } from './dto';
 
 @ApiBearerAuth()
@@ -45,6 +46,15 @@ export class AgentsController {
       data: result,
       timestamp: new Date().toISOString(),
     };
+  }
+
+  @Get('load-summary')
+  @ApiOperation({ summary: 'Agent负载汇总(V5.2 P0) - 状态分布+未完成任务聚合' })
+  @ApiResponse({ status: 200, description: '负载汇总六字段', type: AgentLoadSummaryResponseDto })
+  async getLoadSummary(): Promise<AgentLoadSummaryResponseDto> {
+    // 路由必须声明在 @Get(':id') 之前 - 否则被 ParseUUIDPipe 吞成 400
+    // 直接返回对象: 全局envelope单层包装(TD-005纪律, 勿手工双包)
+    return this.agentsService.getLoadSummary();
   }
 
   @Get(':id')
