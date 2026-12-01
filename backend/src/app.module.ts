@@ -89,12 +89,16 @@ import { jwtConfig } from './config/jwt.config';
     }),
 
     // Rate Limiting (用户面全局基线, agent平面由UserPlaneThrottlerGuard豁免后自管)
-    ThrottlerModule.forRoot([
-      {
-        ttl: 60000,
-        limit: 10,
-      },
-    ]),
+    // v1.0.7: 阈值env化 — THROTTLE_TTL_MS / THROTTLE_LIMIT，默认值=原硬编码(60s/10)，行为不变
+    ThrottlerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) => [
+        {
+          ttl: configService.get<number>('THROTTLE_TTL_MS', 60000),
+          limit: configService.get<number>('THROTTLE_LIMIT', 10),
+        },
+      ],
+    }),
 
     // Feature Modules
     AuthModule,
