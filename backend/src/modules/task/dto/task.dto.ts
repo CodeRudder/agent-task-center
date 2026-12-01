@@ -35,7 +35,8 @@ export class StatusImmutableHereConstraint implements ValidatorConstraintInterfa
 export class CreateTaskDto {
   @ApiProperty({ example: 'Implement user authentication', minLength: 1, maxLength: 100 })
   @IsString()
-  @Length(1, 100, { message: 'Title must be between 1 and 100 characters' })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @Length(1, 100, { message: 'Title must be between 1 and 100 characters (blank/whitespace-only rejected)' })
   title: string;
 
   @ApiPropertyOptional({ example: 'Detailed description...', maxLength: 2000 })

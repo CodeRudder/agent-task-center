@@ -34,6 +34,20 @@ describe('Task DTO validation (P2 progress field contract)', () => {
     expect(errors).toHaveLength(0);
   });
 
+  it('should_reject_whitespace_only_title_on_create', async () => {
+    // BUG-V106-02: POST title='   ' previously passed @Length on raw whitespace -> 201.
+    // Fix mirrors UpdateTaskDto: trim Transform then Length(1,100) rejects blank.
+    const dto = plainToInstance(CreateTaskDto, { ...validBase, title: '    ' });
+    const errors = await validate(dto);
+    expect(errors.some((e) => e.property === 'title')).toBe(true);
+  });
+
+  it('should_trim_title_leading_trailing_whitespace_on_create', async () => {
+    const dto = plainToInstance(CreateTaskDto, { ...validBase, title: '  padded  ' });
+    expect(dto.title).toBe('padded');
+    expect(await validate(dto)).toHaveLength(0);
+  });
+
   it('should_enforce_progress_range_on_update_progress_endpoint', async () => {
     const ok = plainToInstance(UpdateProgressDto, { progress: 100 });
     expect(await validate(ok)).toHaveLength(0);
