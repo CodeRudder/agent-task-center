@@ -1,3 +1,4 @@
+import { Type } from 'class-transformer';
 import { IsEnum, IsInt, IsOptional, IsString, IsUUID, Min } from "class-validator";
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { TaskStatus } from "../entities/task.entity";
@@ -35,6 +36,7 @@ export class GetStatusHistoriesQuery {
     default: 1,
   })
   @IsOptional()
+  @Type(() => Number)
   page?: number;
 
   @ApiPropertyOptional({
@@ -43,6 +45,7 @@ export class GetStatusHistoriesQuery {
     default: 20,
   })
   @IsOptional()
+  @Type(() => Number)
   limit?: number;
 }
 

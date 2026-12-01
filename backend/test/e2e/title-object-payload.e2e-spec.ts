@@ -2,18 +2,16 @@
  * BUG-V106-03 e2e penetration harness (architect acceptance standard for v1.0.7).
  *
  * Boots the REAL AppModule with the REAL pipeline from main.ts replicated:
- * global ValidationPipe (enableImplicitConversion: true) + route-level
- * strictBodyPipe — proving/disproving pipe execution order end-to-end
- * (architect: global pipes run BEFORE route pipes; type info is lost before
- * the strict pipe sees the value).
+ * global ValidationPipe (enableImplicitConversion: OFF since v1.0.7 fix)
+ * — asserting the CONTRACT: non-string title is rejected 400 through the
+ * full pipeline (BUG-V106-03 closed).
  *
  * TARGET DB: throwaway container baseline-pg2:5545/replay_check
  * (full baseline schema, zero users) — no shared environment touched.
  *
- * v1.0.7 flip procedure (architect item ③):
- *   when the real fix lands (global enableImplicitConversion OFF + explicit
- *   @Type(() => Number) on query DTOs), delete CURRENT-BUG test, unskip
- *   CONTRACT test. Suite must stay green before AND after flip pre-fix.
+ * Flipped at v1.0.7 (architect item ③): global implicit conversion OFF +
+ * explicit @Type(() => Number) on query DTOs; CURRENT-BUG probe deleted,
+ * CONTRACT test active.
  */
 import { Test } from '@nestjs/testing';
 import { INestApplication, ValidationPipe, VersioningType } from '@nestjs/common';
@@ -48,7 +46,6 @@ describe('BUG-V106-03 e2e: full pipeline penetration (title object payload)', ()
         whitelist: true,
         forbidNonWhitelisted: true,
         transform: true,
-        transformOptions: { enableImplicitConversion: true },
       }),
     );
     await app.init();
@@ -71,19 +68,7 @@ describe('BUG-V106-03 e2e: full pipeline penetration (title object payload)', ()
     await app?.close();
   });
 
-  it('CURRENT-BUG (v1.0.6 known): object title stringified by global pipe, 201', async () => {
-    const res = await request(app.getHttpServer())
-      .post('/api/v1/tasks')
-      .set('Authorization', `Bearer ${token}`)
-      .send({ title: { evil: 1 } });
-    expect([200, 201]).toContain(res.status); // architect-verified: passes validation as "[object Object]"
-    expect(res.body?.data?.title ?? res.body?.title).toBe('[object Object]');
-    // cleanup probe row
-    const id = res.body?.data?.id ?? res.body?.id;
-    if (id) await request(app.getHttpServer()).delete(`/api/v1/tasks/${id}`).set('Authorization', `Bearer ${token}`);
-  });
-
-  it.skip('CONTRACT (activate at v1.0.7): non-string title rejected 400 through FULL pipeline', async () => {
+  it('CONTRACT (v1.0.7): non-string title rejected 400 through FULL pipeline', async () => {
     const res = await request(app.getHttpServer())
       .post('/api/v1/tasks')
       .set('Authorization', `Bearer ${token}`)
