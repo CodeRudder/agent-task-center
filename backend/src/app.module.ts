@@ -28,6 +28,7 @@ import { VoteModule } from './modules/vote/vote.module';
 import { PermissionModule } from './modules/permission/permission.module';
 import { ProjectModule } from './modules/project/project.module';
 import { TemplatesModule } from './modules/templates/templates.module';
+import { HealthController } from './health.controller';
 
 // Common
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
@@ -43,6 +44,7 @@ import { appConfig } from './config/app.config';
 import { jwtConfig } from './config/jwt.config';
 
 @Module({
+  controllers: [HealthController],
   imports: [
     // Redis认证缓存 (ADR-002; 嵌套options为2.x API要求, 扁平形状会静默失效)
     RedisModule.forRootAsync({
