@@ -193,22 +193,24 @@ export class QueryTaskDto {
   pageSize?: number = 10;
 
   // ---- accepted-and-ignored legacy surface (previously legal, must stay non-400) ----
+  // TODO(frontend A2 cleanup, FE batch): remove these 4 passthrough fields once
+  // taskService.getTasks stops sending tags/parentId/sortBy/sortOrder (dev2 F3).
 
-  @ApiPropertyOptional({ description: 'V5.2 P0 subtask filter — accepted, currently ignored by findAll' })
+  @ApiPropertyOptional({ description: 'TODO(A2 cleanup): V5.2 P0 subtask filter — accepted, currently ignored by findAll' })
   @IsOptional()
   @IsString()
   parentId?: string;
 
-  @ApiPropertyOptional({ type: [String], description: 'Accepted, currently ignored by findAll' })
+  @ApiPropertyOptional({ type: [String], description: 'TODO(A2 cleanup): accepted, currently ignored by findAll' })
   @IsOptional()
   tags?: string[];
 
-  @ApiPropertyOptional({ description: 'Accepted, ignored (findAll sorts createdAt DESC fixed)' })
+  @ApiPropertyOptional({ description: 'TODO(A2 cleanup): accepted, ignored (findAll sorts createdAt DESC fixed)' })
   @IsOptional()
   @IsString()
   sortBy?: string;
 
-  @ApiPropertyOptional({ description: 'Accepted, ignored' })
+  @ApiPropertyOptional({ description: 'TODO(A2 cleanup): accepted, ignored' })
   @IsOptional()
   @IsString()
   sortOrder?: string;
