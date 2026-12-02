@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # T4-AC1 运行时验收三连（dev2编写；凭证经env注入，不落群/不落仓库）
-# 用法: BASE_URL=http://localhost:3011 source env文件后 bash t4-ac1-verify.sh
+# 用法: BASE_URL=http://localhost:3102 ADMIN_EMAIL=... ADMIN_PASSWORD=... bash t4-ac1-verify.sh
+# 默认指向TEST 3102（2026-12-02 QA修正：旧默认3011已死，见 docs/TEST-ACCOUNTS.md）
 set -e
-BASE="${BASE_URL:-http://localhost:3011}"
+BASE="${BASE_URL:-http://localhost:3102}"
 : "${ADMIN_EMAIL:?need ADMIN_EMAIL}"
 : "${ADMIN_PASSWORD:?need ADMIN_PASSWORD}"
 
