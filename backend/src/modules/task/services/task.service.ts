@@ -367,7 +367,9 @@ export class TaskService {
       order: { changedAt: "DESC" },
       skip: (page - 1) * limit,
       take: limit,
-      relations: ["changer"],
+      // BUG-V106-06: no `changer` relation exists on TaskStatusHistoryEntity
+      // (changerName/changerId are flat columns) — requesting it made TypeORM
+      // throw and this endpoint 500. Flat columns are returned as-is. (a7cf15f same method)
     });
 
     return {
