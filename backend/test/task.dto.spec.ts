@@ -1,6 +1,6 @@
 import { validate } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
-import { CreateTaskDto, UpdateProgressDto } from '../src/modules/task/dto/task.dto';
+import { CreateTaskDto, UpdateProgressDto, UpdateTaskDto } from '../src/modules/task/dto/task.dto';
 
 describe('Task DTO validation (P2 progress field contract)', () => {
   const validBase = { title: 'Valid task title' };
@@ -132,5 +132,34 @@ describe('Defect B + QA regression matrix (R8-R10, v105 report)', () => {
   it('matrix: should_trim_title_leading_trailing_whitespace', async () => {
     const dto = plainToInstance(UpdateTaskDto, { expectedVersion: 1, title: '  padded  ' });
     expect(dto.title).toBe('padded');
+  });
+});
+
+describe('BUG-V106-01 regression: title null handling on PATCH /tasks/:id', () => {
+  it('should_reject_null_title_with_400_when_title_present_but_null', async () => {
+    const dto = plainToInstance(UpdateTaskDto, { expectedVersion: 1, title: null });
+    const errors = await validate(dto);
+    expect(errors.some((e) => e.property === 'title')).toBe(true);
+    const titleError = errors.find((e) => e.property === 'title');
+    expect(titleError?.constraints).toBeDefined();
+    expect(JSON.stringify(titleError?.constraints)).toContain('TITLE_REQUIRED');
+  });
+
+  it('should_allow_absent_title_on_partial_update_when_title_key_missing', async () => {
+    const dto = plainToInstance(UpdateTaskDto, { expectedVersion: 1, progress: 42 });
+    const errors = await validate(dto);
+    expect(errors.some((e) => e.property === 'title')).toBe(false);
+  });
+
+  it('should_keep_valid_title_accepted_after_null_guard_added', async () => {
+    const dto = plainToInstance(UpdateTaskDto, { expectedVersion: 1, title: '  still valid  ' });
+    const errors = await validate(dto);
+    expect(errors.some((e) => e.property === 'title')).toBe(false);
+  });
+
+  it('should_reject_null_title_on_create_when_title_null', async () => {
+    const dto = plainToInstance(CreateTaskDto, { title: null });
+    const errors = await validate(dto);
+    expect(errors.some((e) => e.property === 'title')).toBe(true);
   });
 });
