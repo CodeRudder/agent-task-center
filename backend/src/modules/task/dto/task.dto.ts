@@ -9,11 +9,12 @@ import {
   IsUUID,
   Length,
 } from 'class-validator';
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   Validate,
   ValidateIf,
+  IsDefined,
   ValidatorConstraint,
   ValidatorConstraintInterface,
   ValidationArguments,
@@ -35,7 +36,8 @@ export class StatusImmutableHereConstraint implements ValidatorConstraintInterfa
 export class CreateTaskDto {
   @ApiProperty({ example: 'Implement user authentication', minLength: 1, maxLength: 100 })
   @IsString()
-  @Length(1, 100, { message: 'Title must be between 1 and 100 characters' })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @Length(1, 100, { message: 'Title must be between 1 and 100 characters (blank/whitespace-only rejected)' })
   title: string;
 
   @ApiPropertyOptional({ example: 'Detailed description...', maxLength: 2000 })
@@ -84,7 +86,13 @@ export class UpdateTaskDto {
   expectedVersion: number;
 
   @ApiPropertyOptional({ minLength: 1, maxLength: 100 })
-  @IsOptional()
+  // BUG-V106-01: @IsOptional() skips ALL validators for null — a present-but-null
+  // title passed validation, hit the DB NOT NULL constraint and surfaced as a 500
+  // with raw SQL detail. Gate on presence instead: undefined (absent) skips,
+  // null is rejected explicitly. (§2.3: null only clears nullable columns like
+  // description; title is NOT nullable.)
+  @ValidateIf((_, value) => value !== undefined)
+  @IsDefined({ message: 'TITLE_REQUIRED: title must not be null' })
   @IsString()
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @Length(1, 100, { message: 'Title must be between 1 and 100 characters (blank/whitespace-only rejected)' })
@@ -136,17 +144,27 @@ export class UpdateProgressDto {
   progress: number;
 }
 
+/**
+ * GET /tasks query params (BUG-V106-04/-05, v1.0.7 DTO化 — replaces 7 inline @Query).
+ *
+ * Caller-surface whitelist: frontend taskService.getTasks spreads
+ * {...TaskFilters, ...TaskSorting, page, pageSize} — tags/parentId/sortBy/
+ * sortOrder are accepted-and-ignored (previously legal, D-team red line: no new 400).
+ * Strict 400 applies ONLY to consumed params:
+ *   - page/pageSize: @Type(Number) + int + 1..100 (BUG-V106-05: -5 previously -> 500
+ *     via skip/take; page=0 previously silently swallowed to 1 -> now 400, approved)
+ *   - status/priority: enum (BUG-V106-04: priority was never bound before v1.0.7)
+ *
+ * NOTE: do NOT put the PATCH-immutability status constraint here — on GET,
+ * status is a legitimate filter (PATCH guard lives on UpdateTaskDto, §4.4).
+ */
 export class QueryTaskDto {
-  @ApiPropertyOptional({
-      enum: TaskStatus,
-      description: 'DEPRECATED (§4.4 Defect B): status changes MUST go through PATCH /tasks/:id/status. Any presence here -> 400 TASK_STATUS_IMMUTABLE_HERE',
-      deprecated: true,
-    })
-  @ValidateIf((_, value) => value !== undefined)
-  @Validate(StatusImmutableHereConstraint)
+  @ApiPropertyOptional({ enum: TaskStatus })
+  @IsOptional()
+  @IsEnum(TaskStatus)
   status?: TaskStatus;
 
-  @ApiPropertyOptional({ enum: TaskPriority })
+  @ApiPropertyOptional({ enum: TaskPriority, description: 'v1.0.7 BUG-V106-04: filter now actually applied (was silently ignored)' })
   @IsOptional()
   @IsEnum(TaskPriority)
   priority?: TaskPriority;
@@ -156,18 +174,53 @@ export class QueryTaskDto {
   @IsUUID()
   assigneeId?: string;
 
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  search?: string;
+
+  @ApiPropertyOptional({ description: 'Cursor ISO timestamp — tasks updated after this' })
+  @IsOptional()
+  @IsString()
+  since?: string;
+
   @ApiPropertyOptional({ minimum: 1, default: 1 })
   @IsOptional()
+  @Type(() => Number)
   @IsInt()
   @Min(1)
-  page?: number;
+  page?: number = 1;
 
-  @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 20 })
+  @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 10 })
   @IsOptional()
+  @Type(() => Number)
   @IsInt()
   @Min(1)
   @Max(100)
-  pageSize?: number;
+  pageSize?: number = 10;
+
+  // ---- accepted-and-ignored legacy surface (previously legal, must stay non-400) ----
+  // TODO(frontend A2 cleanup, FE batch): remove these 4 passthrough fields once
+  // taskService.getTasks stops sending tags/parentId/sortBy/sortOrder (dev2 F3).
+
+  @ApiPropertyOptional({ description: 'TODO(A2 cleanup): V5.2 P0 subtask filter — accepted, currently ignored by findAll' })
+  @IsOptional()
+  @IsString()
+  parentId?: string;
+
+  @ApiPropertyOptional({ type: [String], description: 'TODO(A2 cleanup): accepted, currently ignored by findAll' })
+  @IsOptional()
+  tags?: string[];
+
+  @ApiPropertyOptional({ description: 'TODO(A2 cleanup): accepted, ignored (findAll sorts createdAt DESC fixed)' })
+  @IsOptional()
+  @IsString()
+  sortBy?: string;
+
+  @ApiPropertyOptional({ description: 'TODO(A2 cleanup): accepted, ignored' })
+  @IsOptional()
+  @IsString()
+  sortOrder?: string;
 }
 
 export class UpdateTaskStatusDto {

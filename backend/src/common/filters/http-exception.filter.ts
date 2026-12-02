@@ -33,12 +33,11 @@ export class HttpExceptionFilter implements ExceptionFilter {
         error = responseObj.error;
       }
     } else if (exception instanceof Error) {
-      message = exception.message;
-
-      // Log error in development
-      if (process.env.NODE_ENV === 'development') {
-        console.error('Exception:', exception);
-      }
+      // BUG-V106-01 root cause ② (architect ruling 2026-12-01): never echo raw
+      // driver messages to clients — TypeORM QueryFailedError carries PG
+      // constraint names + SQL detail. Respond generic; keep detail server-side.
+      message = 'Internal server error';
+      console.error('Unhandled exception:', exception);
     }
 
     const errorResponse: ApiResponse = {

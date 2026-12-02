@@ -36,9 +36,11 @@ export class CreateAgentCommentDto {
 export class QueryAgentCommentsDto {
   @ApiPropertyOptional({ minimum: 1, default: 1 })
   @IsOptional()
+  @Type(() => Number)
   page?: number;
 
   @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 20 })
   @IsOptional()
+  @Type(() => Number)
   pageSize?: number;
 }

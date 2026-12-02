@@ -1,3 +1,4 @@
+import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsString, IsOptional, IsUUID, IsEnum, MaxLength } from 'class-validator';
 
@@ -66,10 +67,12 @@ export class QueryNotificationDto {
 
   @ApiPropertyOptional({ example: 1, default: 1 })
   @IsOptional()
+  @Type(() => Number)
   page?: number;
 
   @ApiPropertyOptional({ example: 10, default: 10 })
   @IsOptional()
+  @Type(() => Number)
   pageSize?: number;
 }
 
