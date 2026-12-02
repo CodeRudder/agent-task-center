@@ -1,0 +1,77 @@
+name: migration-replay
+
+# D9 Step 1 CI gate (006b-d9-rollout-schedule.md):
+# empty PG -> baseline migration run -> replay second run (must be no-op)
+# -> permissions seed >= 10 -> public tables >= 26.
+# Acceptance: green on dev1/v5-backend; main protection attaches this as required check.
+
+on:
+  push:
+    branches:
+      - main
+      - dev1/v5-backend
+      - 'release/**'
+  pull_request:
+    paths:
+      - 'backend/src/database/migrations/**'
+      - 'backend/scripts/migration-replay-check.ts'
+      - '.github/workflows/migration-replay.yml'
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: admin
+          POSTGRES_PASSWORD: admin123
+          POSTGRES_DB: replay_gate
+        ports:
+          - 5544:5432
+        options: >-
+          --health-cmd "pg_isready -U admin"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: install
+        run: npm ci
+
+      - name: migration run + replay no-op + seed asserts (REPLAY CHECK)
+        env:
+          DB_HOST: localhost
+          DB_PORT: '5544'
+          DB_USERNAME: admin
+          DB_PASSWORD: admin123
+          DB_DATABASE: replay_gate
+        run: npx ts-node -r tsconfig-paths/register scripts/migration-replay-check.ts
+
+      - name: table count assertion (26 business tables)
+        env:
+          PGPASSWORD: admin123
+        run: |
+          N=$(psql -h localhost -p 5544 -U admin -d replay_gate -tAc \
+            "SELECT COUNT(*) FROM pg_tables WHERE schemaname='public'")
+          echo "public tables: $N"
+          [ "$N" -ge 26 ] || { echo "FAIL: expected >=26 tables, got $N"; exit 1; }
+
+      - name: migration bookkeeping no-op assertion (replay left it untouched)
+        env:
+          PGPASSWORD: admin123
+        run: |
+          N=$(psql -h localhost -p 5544 -U admin -d replay_gate -tAc \
+            "SELECT COUNT(*) FROM migrations")
+          echo "migrations rows: $N"
+          [ "$N" -eq 1 ] || { echo "FAIL: expected exactly 1 migration row after replay, got $N"; exit 1; }
