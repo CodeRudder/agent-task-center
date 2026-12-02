@@ -104,11 +104,19 @@ export class Task {
   statusHistories: TaskStatusHistory[];
 
   @ManyToMany(() => Tag, (tag) => tag.tasks)
-  @JoinTable()
+  @JoinTable({
+    name: 'task_tags',
+    joinColumn: { name: 'task_id', referencedColumnName: 'id' },
+    inverseJoinColumn: { name: 'tag_id', referencedColumnName: 'id' },
+  })
   tags: Tag[];
 
   @ManyToMany(() => Category, (category) => category.tasks)
-  @JoinTable()
+  @JoinTable({
+    name: 'task_categories',
+    joinColumn: { name: 'task_id', referencedColumnName: 'id' },
+    inverseJoinColumn: { name: 'category_id', referencedColumnName: 'id' },
+  })
   categories: Category[];
 
   @Column({ name: 'parent_id', nullable: true })

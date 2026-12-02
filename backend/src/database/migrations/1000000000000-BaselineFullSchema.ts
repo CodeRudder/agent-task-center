@@ -565,23 +565,23 @@ CREATE TABLE public.tasks (
 
 --
 
--- Name: tasks_categories_categories; Type: TABLE; Schema: public; Owner: -
+-- Name: task_categories; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.tasks_categories_categories (
-    "tasksId" uuid NOT NULL,
-    "categoriesId" uuid NOT NULL
+CREATE TABLE public.task_categories (
+    task_id uuid NOT NULL,
+    category_id uuid NOT NULL
 );
 
 
 --
 
--- Name: tasks_tags_tags; Type: TABLE; Schema: public; Owner: -
+-- Name: task_tags; Type: TABLE; Schema: public; Owner: -
 --
 
-CREATE TABLE public.tasks_tags_tags (
-    "tasksId" uuid NOT NULL,
-    "tagsId" uuid NOT NULL
+CREATE TABLE public.task_tags (
+    task_id uuid NOT NULL,
+    tag_id uuid NOT NULL
 );
 
 
@@ -832,11 +832,11 @@ ALTER TABLE ONLY public.user_operation_logs
 
 --
 
--- Name: tasks_categories_categories PK_89693dc95e71fbd9e0ee46f2728; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: task_categories PK_89693dc95e71fbd9e0ee46f2728; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.tasks_categories_categories
-    ADD CONSTRAINT "PK_89693dc95e71fbd9e0ee46f2728" PRIMARY KEY ("tasksId", "categoriesId");
+ALTER TABLE ONLY public.task_categories
+    ADD CONSTRAINT "PK_89693dc95e71fbd9e0ee46f2728" PRIMARY KEY (task_id, category_id);
 
 
 --
@@ -904,11 +904,11 @@ ALTER TABLE ONLY public.users
 
 --
 
--- Name: tasks_tags_tags PK_e2c842b1d58e16e3e4ab1b8cbba; Type: CONSTRAINT; Schema: public; Owner: -
+-- Name: task_tags PK_e2c842b1d58e16e3e4ab1b8cbba; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.tasks_tags_tags
-    ADD CONSTRAINT "PK_e2c842b1d58e16e3e4ab1b8cbba" PRIMARY KEY ("tasksId", "tagsId");
+ALTER TABLE ONLY public.task_tags
+    ADD CONSTRAINT "PK_e2c842b1d58e16e3e4ab1b8cbba" PRIMARY KEY (task_id, tag_id);
 
 
 --
@@ -1081,7 +1081,7 @@ CREATE INDEX "IDX_07b4ea7fec213e67c279c26ff6" ON public.agents USING btree (toke
 -- Name: IDX_113443569769e645faf3dd65f8; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX "IDX_113443569769e645faf3dd65f8" ON public.tasks_categories_categories USING btree ("tasksId");
+CREATE INDEX "IDX_113443569769e645faf3dd65f8" ON public.task_categories USING btree (task_id);
 
 
 --
@@ -1089,7 +1089,7 @@ CREATE INDEX "IDX_113443569769e645faf3dd65f8" ON public.tasks_categories_categor
 -- Name: IDX_1758a7732ded2079a3758f849f; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX "IDX_1758a7732ded2079a3758f849f" ON public.tasks_categories_categories USING btree ("categoriesId");
+CREATE INDEX "IDX_1758a7732ded2079a3758f849f" ON public.task_categories USING btree (category_id);
 
 
 --
@@ -1193,7 +1193,7 @@ CREATE INDEX "IDX_77ee7b06d6f802000c0846f3a5" ON public.notifications USING btre
 -- Name: IDX_791bc3e522e77386d2186ec760; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX "IDX_791bc3e522e77386d2186ec760" ON public.tasks_tags_tags USING btree ("tasksId");
+CREATE INDEX "IDX_791bc3e522e77386d2186ec760" ON public.task_tags USING btree (task_id);
 
 
 --
@@ -1217,7 +1217,7 @@ CREATE INDEX "IDX_8e7c9a36c0ac867b543c6509aa" ON public.comments USING btree (cr
 -- Name: IDX_8f2ff7a27728781da1a1f944f7; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE INDEX "IDX_8f2ff7a27728781da1a1f944f7" ON public.tasks_tags_tags USING btree ("tagsId");
+CREATE INDEX "IDX_8f2ff7a27728781da1a1f944f7" ON public.task_tags USING btree (tag_id);
 
 
 --
@@ -1495,11 +1495,11 @@ ALTER TABLE ONLY public.comment_histories
 
 --
 
--- Name: tasks_categories_categories FK_113443569769e645faf3dd65f8c; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: task_categories FK_113443569769e645faf3dd65f8c; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.tasks_categories_categories
-    ADD CONSTRAINT "FK_113443569769e645faf3dd65f8c" FOREIGN KEY ("tasksId") REFERENCES public.tasks(id) ON UPDATE CASCADE ON DELETE CASCADE;
+ALTER TABLE ONLY public.task_categories
+    ADD CONSTRAINT "FK_113443569769e645faf3dd65f8c" FOREIGN KEY (task_id) REFERENCES public.tasks(id) ON UPDATE CASCADE ON DELETE CASCADE;
 
 
 --
@@ -1513,11 +1513,11 @@ ALTER TABLE ONLY public.role_permissions
 
 --
 
--- Name: tasks_categories_categories FK_1758a7732ded2079a3758f849f9; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: task_categories FK_1758a7732ded2079a3758f849f9; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.tasks_categories_categories
-    ADD CONSTRAINT "FK_1758a7732ded2079a3758f849f9" FOREIGN KEY ("categoriesId") REFERENCES public.categories(id);
+ALTER TABLE ONLY public.task_categories
+    ADD CONSTRAINT "FK_1758a7732ded2079a3758f849f9" FOREIGN KEY (category_id) REFERENCES public.categories(id);
 
 
 --
@@ -1639,11 +1639,11 @@ ALTER TABLE ONLY public.notifications
 
 --
 
--- Name: tasks_tags_tags FK_791bc3e522e77386d2186ec7604; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: task_tags FK_791bc3e522e77386d2186ec7604; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.tasks_tags_tags
-    ADD CONSTRAINT "FK_791bc3e522e77386d2186ec7604" FOREIGN KEY ("tasksId") REFERENCES public.tasks(id) ON UPDATE CASCADE ON DELETE CASCADE;
+ALTER TABLE ONLY public.task_tags
+    ADD CONSTRAINT "FK_791bc3e522e77386d2186ec7604" FOREIGN KEY (task_id) REFERENCES public.tasks(id) ON UPDATE CASCADE ON DELETE CASCADE;
 
 
 --
@@ -1657,11 +1657,11 @@ ALTER TABLE ONLY public.tasks
 
 --
 
--- Name: tasks_tags_tags FK_8f2ff7a27728781da1a1f944f78; Type: FK CONSTRAINT; Schema: public; Owner: -
+-- Name: task_tags FK_8f2ff7a27728781da1a1f944f78; Type: FK CONSTRAINT; Schema: public; Owner: -
 --
 
-ALTER TABLE ONLY public.tasks_tags_tags
-    ADD CONSTRAINT "FK_8f2ff7a27728781da1a1f944f78" FOREIGN KEY ("tagsId") REFERENCES public.tags(id);
+ALTER TABLE ONLY public.task_tags
+    ADD CONSTRAINT "FK_8f2ff7a27728781da1a1f944f78" FOREIGN KEY (tag_id) REFERENCES public.tags(id);
 
 
 --
