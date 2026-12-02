@@ -11,12 +11,19 @@
 -- After applying, `SELECT * FROM migrations` should show exactly one row:
 --   1000000000000 | BaselineFullSchema1000000000000
 
+-- NOTE (ops 2026-12-02, Step 3 finding): migrations table has NO unique
+-- constraint on (timestamp, name), so ON CONFLICT DO NOTHING does NOT dedupe
+-- here. Guarded INSERT below is re-apply safe.
 INSERT INTO migrations (timestamp, name)
-VALUES (1000000000000, 'BaselineFullSchema1000000000000')
-ON CONFLICT DO NOTHING;
+SELECT 1000000000000, 'BaselineFullSchema1000000000000'
+WHERE NOT EXISTS (
+  SELECT 1 FROM migrations
+  WHERE timestamp = 1000000000000 AND name = 'BaselineFullSchema1000000000000'
+);
 
 -- Slot C (006b Step 2): idempotent permissions reference seed for existing DBs.
--- Mirrors the seed inside the baseline migration; no-ops if rows already exist.
+-- Mirrors the seed inside the baseline migration; safe because permissions.name
+-- carries a UNIQUE constraint (ON CONFLICT (name) is a real conflict target).
 INSERT INTO permissions (name, description, resource_type, action) VALUES
 ('task:create', '创建任务', 'task', 'create'),
 ('task:read', '查看任务', 'task', 'read'),
