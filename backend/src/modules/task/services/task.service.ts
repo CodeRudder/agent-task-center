@@ -7,7 +7,7 @@ import {
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository, DataSource } from "typeorm";
-import { Task, TaskStatus } from "../entities/task.entity";
+import { TaskPriority, Task, TaskStatus } from "../entities/task.entity";
 import { TaskStatusHistory, ChangedByType } from "../entities/task-status-history.entity";
 import { TaskStatusMachineService } from "./task-status-machine.service";
 import { canAccessTask, TaskAccessSubject } from "./task-access";
@@ -66,13 +66,14 @@ export class TaskService {
 
   async findAll(options: {
     status?: TaskStatus;
+    priority?: TaskPriority; // BUG-V106-04: GET /tasks priority filter (was silently ignored)
     assigneeId?: string;
     search?: string; // 搜索参数
     page?: number;
     pageSize?: number;
     since?: string; // Phase 1: 增量查询 - 只返回指定时间后更新的任务
   }): Promise<{ items: Task[]; total: number }> {
-    const { status, assigneeId, search, page = 1, pageSize = 10, since } = options;
+    const { status, priority, assigneeId, search, page = 1, pageSize = 10, since } = options;
 
     const queryBuilder = this.taskRepository
       .createQueryBuilder("task")
@@ -81,6 +82,11 @@ export class TaskService {
 
     if (status) {
       queryBuilder.andWhere("task.status = :status", { status });
+    }
+
+    // BUG-V106-04: priority filter (same pattern as findIncremental)
+    if (priority) {
+      queryBuilder.andWhere("task.priority = :priority", { priority });
     }
 
     if (assigneeId) {
@@ -252,6 +258,20 @@ export class TaskService {
   }
 
   /**
+   * §4.5: task detail + status-machine rendering fields for the frontend
+   */
+  async findOneDetail(
+    id: string,
+  ): Promise<Task & { nextStatuses: TaskStatus[]; reasonRequired: boolean }> {
+    const task = await this.findOne(id);
+    const nextStatuses = this.statusMachine.getNextStatuses(task.status);
+    const reasonRequired = nextStatuses.some((s) =>
+      this.statusMachine.requireReason(task.status, s),
+    );
+    return Object.assign(task, { nextStatuses, reasonRequired });
+  }
+
+  /**
    * 更新任务状态
    */
   async updateStatus(
@@ -260,6 +280,7 @@ export class TaskService {
     subject: TaskAccessSubject,
     userType: "user" | "agent" = "user",
     reason?: string,
+    expectedVersion?: number,
   ): Promise<Task> {
     // 使用事务确保数据一致性
     return this.dataSource.transaction(async (manager) => {
@@ -281,6 +302,24 @@ export class TaskService {
       }
 
       const oldStatus = task.status;
+
+      // §8.4: expectedVersion guard (404/409 per §3.3, same as PATCH /:id)
+      if (expectedVersion !== undefined && task.version !== expectedVersion) {
+        throw new ConflictException({
+          message: "Task was modified by someone else, please refresh and retry",
+          error: {
+            code: "VERSION_CONFLICT",
+            message: "任务已被他人修改，请刷新后重试",
+            details: [
+              { field: "currentVersion", message: String(task.version) },
+              {
+                field: "serverUpdatedAt",
+                message: new Date(task.updatedAt).toISOString(),
+              },
+            ],
+          },
+        });
+      }
 
       // 2. 验证状态流转
       this.statusMachine.validateTransition(oldStatus, newStatus);
@@ -328,7 +367,9 @@ export class TaskService {
       order: { changedAt: "DESC" },
       skip: (page - 1) * limit,
       take: limit,
-      relations: ["changer"],
+      // BUG-V106-06: no `changer` relation exists on TaskStatusHistoryEntity
+      // (changerName/changerId are flat columns) — requesting it made TypeORM
+      // throw and this endpoint 500. Flat columns are returned as-is. (a7cf15f same method)
     });
 
     return {

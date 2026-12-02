@@ -34,6 +34,20 @@ describe('Task DTO validation (P2 progress field contract)', () => {
     expect(errors).toHaveLength(0);
   });
 
+  it('should_reject_whitespace_only_title_on_create', async () => {
+    // BUG-V106-02: POST title='   ' previously passed @Length on raw whitespace -> 201.
+    // Fix mirrors UpdateTaskDto: trim Transform then Length(1,100) rejects blank.
+    const dto = plainToInstance(CreateTaskDto, { ...validBase, title: '    ' });
+    const errors = await validate(dto);
+    expect(errors.some((e) => e.property === 'title')).toBe(true);
+  });
+
+  it('should_trim_title_leading_trailing_whitespace_on_create', async () => {
+    const dto = plainToInstance(CreateTaskDto, { ...validBase, title: '  padded  ' });
+    expect(dto.title).toBe('padded');
+    expect(await validate(dto)).toHaveLength(0);
+  });
+
   it('should_enforce_progress_range_on_update_progress_endpoint', async () => {
     const ok = plainToInstance(UpdateProgressDto, { progress: 100 });
     expect(await validate(ok)).toHaveLength(0);
@@ -57,5 +71,66 @@ describe('Task DTO validation (P2 progress field contract)', () => {
     const dto = plainToInstance(UpdateTaskDto, { title: 'x', progress: 50 });
     const errors = await validate(dto);
     expect(errors.some((e) => e.property === 'expectedVersion')).toBe(true);
+  });
+});
+
+describe('Defect B + QA regression matrix (R8-R10, v105 report)', () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { UpdateTaskDto } = require('../src/modules/task/dto/task.dto') as typeof import('../src/modules/task/dto/task.dto');
+
+  it('R9: should_reject_status_via_patch_with_TASK_STATUS_IMMUTABLE_HERE', async () => {
+    const dto = plainToInstance(UpdateTaskDto, {
+      expectedVersion: 1,
+      status: 'done',
+    });
+    const errors = await validate(dto);
+    expect(errors.some((e) => e.property === 'status')).toBe(true);
+    const messages = JSON.stringify(errors.map((e) => e.constraints));
+    expect(messages).toContain('TASK_STATUS_IMMUTABLE_HERE');
+    expect(messages).toContain('/tasks/:id/status');
+  });
+
+  it('R10: should_report_VERSION_MISSING_when_expectedVersion_absent', async () => {
+    const dto = plainToInstance(UpdateTaskDto, { title: 'x' });
+    const errors = await validate(dto);
+    expect(JSON.stringify(errors.map((e) => e.constraints))).toContain('VERSION_MISSING');
+  });
+
+  it('R10: should_report_VERSION_MISSING_when_expectedVersion_not_integer', async () => {
+    const dto = plainToInstance(UpdateTaskDto, { title: 'x', expectedVersion: 1.5 });
+    const errors = await validate(dto);
+    expect(JSON.stringify(errors.map((e) => e.constraints))).toContain('VERSION_MISSING');
+  });
+
+  it('matrix: should_reject_whitespace_only_title_after_trim', async () => {
+    const dto = plainToInstance(UpdateTaskDto, { expectedVersion: 1, title: '    ' });
+    const errors = await validate(dto);
+    expect(errors.some((e) => e.property === 'title')).toBe(true);
+  });
+
+  it('matrix: should_reject_title_over_100_chars_on_update', async () => {
+    const dto = plainToInstance(UpdateTaskDto, { expectedVersion: 1, title: 'x'.repeat(101) });
+    const errors = await validate(dto);
+    expect(errors.some((e) => e.property === 'title')).toBe(true);
+  });
+
+  it('matrix: should_reject_description_over_2000_chars_on_update', async () => {
+    const dto = plainToInstance(UpdateTaskDto, {
+      expectedVersion: 1,
+      description: 'x'.repeat(2001),
+    });
+    const errors = await validate(dto);
+    expect(errors.some((e) => e.property === 'description')).toBe(true);
+  });
+
+  it('matrix: should_allow_null_description_on_update_as_clear_semantics', async () => {
+    const dto = plainToInstance(UpdateTaskDto, { expectedVersion: 1, description: null });
+    const errors = await validate(dto);
+    expect(errors).toHaveLength(0);
+  });
+
+  it('matrix: should_trim_title_leading_trailing_whitespace', async () => {
+    const dto = plainToInstance(UpdateTaskDto, { expectedVersion: 1, title: '  padded  ' });
+    expect(dto.title).toBe('padded');
   });
 });

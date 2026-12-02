@@ -114,10 +114,16 @@ describe('Integration Tests', () => {
       // lesson#13 replay: service-level specs pass objects directly and cannot catch
       // controller binding bugs; only HTTP-level tests can. Ref: td003-t1 live-fire #3.
       if (!createdTaskId) return; // guard: only runs when create succeeded
+      // §8.4: /status now requires expectedVersion — fetch current version first
+      const detail = await request(app.getHttpServer())
+        .get(`/api/v1/tasks/${createdTaskId}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      const currentVersion = detail.body?.data?.version ?? detail.body?.version;
       await request(app.getHttpServer())
         .patch(`/api/v1/tasks/${createdTaskId}/status`)
         .set('Authorization', `Bearer ${token}`)
-        .send({ status: 'in_progress', reason: 'P1 wiring regression cover' })
+        .send({ status: 'in_progress', reason: 'P1 wiring regression cover', expectedVersion: currentVersion })
         .expect(200);
     });
 
@@ -134,10 +140,17 @@ describe('Integration Tests', () => {
         .send({ email: outsiderEmail, password: testPassword })
         .expect(201);
       const outsiderToken = outsiderLogin.body.data.accessToken;
+      // §8.4: /status requires expectedVersion - fetch CURRENT version as creator so
+      // the 403 comes from the ACL gate, never masked by a ValidationPipe 400 (QA R-pinned).
+      const currentVersionView = await request(app.getHttpServer())
+        .get(`/api/v1/tasks/${createdTaskId}`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+      const currentVersion = currentVersionView.body?.data?.version ?? currentVersionView.body?.version;
       await request(app.getHttpServer())
         .patch(`/api/v1/tasks/${createdTaskId}/status`)
         .set('Authorization', `Bearer ${outsiderToken}`)
-        .send({ status: 'done' })
+        .send({ status: 'done', expectedVersion: currentVersion })
         .expect(403);
     });
 

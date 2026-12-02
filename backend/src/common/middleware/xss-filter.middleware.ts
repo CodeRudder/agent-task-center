@@ -1,96 +1,73 @@
-import { Injectable, NestMiddleware } from '@nestjs/common';
+import { BadRequestException, Injectable, NestMiddleware } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
 
 /**
- * XSS Protection Middleware
- * Sanitizes incoming request data to prevent XSS attacks
+ * XSS Protection Middleware — validate-only (PM ruling 2026-12-01 11:39).
+ *
+ * Single-rewrite-point principle: this middleware NEVER rewrites content.
+ * It REJECTS (400) requests carrying script-class payloads; escaping is the
+ * output layer's responsibility (§2.3). Clean input passes through byte-for-byte
+ * untouched — null stays null (null=clear semantics preserved), '' stays ''.
  */
+
+/** Script-class payload signatures (kept tight to avoid false positives) */
+const XSS_SIGNATURES: RegExp[] = [
+  /<\s*script\b/i, // <script ...> / <ScRiPt>
+  /<\s*\/\s*script\s*>/i, // </script>
+  /<\s*(?:iframe|object|embed|base|meta|link)\b/i, // dangerous tags in tag form
+  /<\s*[a-z][^>]*\bon[a-z]+\s*=/i, // inline event handler inside a tag: <img onerror=...>
+  /(?:href|src|action|formaction|data|xlink:href)\s*=\s*["']?\s*(?:java|vb)\s*script\s*:/i, // URI attrs
+  /(?:java|vb)\s*script\s*:/i, // bare script protocol
+];
+
 @Injectable()
 export class XssFilterMiddleware implements NestMiddleware {
   use(req: Request, res: Response, next: NextFunction) {
-    // Sanitize request body
-    if (req.body && typeof req.body === 'object') {
-      req.body = this.sanitizeObject(req.body);
-    }
-
-    // Sanitize query parameters
-    if (req.query && typeof req.query === 'object') {
-      req.query = this.sanitizeObject(req.query);
-    }
-
-    // Sanitize URL parameters
-    if (req.params && typeof req.params === 'object') {
-      req.params = this.sanitizeObject(req.params);
-    }
-
-    // Add XSS protection headers
+    // Security headers (defense-in-depth at HTTP layer)
     res.setHeader('X-XSS-Protection', '1; mode=block');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
 
-    next();
-  }
-
-  /**
-   * Recursively sanitize an object
-   */
-  private sanitizeObject(obj: any): any {
-    if (!obj || typeof obj !== 'object') {
-      return obj;
-    }
-
-    if (Array.isArray(obj)) {
-      return obj.map(item =>
-        typeof item === 'string' ? this.sanitizeString(item) : this.sanitizeObject(item),
-      );
-    }
-
-    const sanitized: any = {};
-    for (const key in obj) {
-      if (obj.hasOwnProperty(key)) {
-        const value = obj[key];
-        
-        if (typeof value === 'string') {
-          sanitized[key] = this.sanitizeString(value);
-        } else if (typeof value === 'object') {
-          sanitized[key] = this.sanitizeObject(value);
-        } else {
-          sanitized[key] = value;
+    // Scan first, reject before any handler sees the payload
+    for (const section of ['body', 'query', 'params'] as const) {
+      const payload = req[section];
+      if (payload && typeof payload === 'object') {
+        const hit = this.findXss(payload, section);
+        if (hit) {
+          throw new BadRequestException({
+            message: `Potentially unsafe content rejected (XSS payload in ${hit.path})`,
+            error: {
+              code: 'XSS_REJECTED',
+              message: '请求包含不安全的内容，已被拒绝',
+              details: [{ field: 'input', message: hit.path }],
+            },
+          });
         }
       }
     }
-    
-    return sanitized;
+
+    next();
   }
 
-  /**
-   * Sanitize a string value
-   * Removes or escapes potentially dangerous HTML/script content
-   */
-  private sanitizeString(str: string): string {
-    if (!str || typeof str !== 'string') {
-      return str;
+  /** Depth-first scan; strict null-safety (null/undefined never touched) */
+  private findXss(obj: unknown, path: string): { path: string } | null {
+    if (obj === null || obj === undefined) return null;
+    if (typeof obj === 'string') {
+      return XSS_SIGNATURES.some((re) => re.test(obj)) ? { path } : null;
     }
-
-    return str
-      // Escape HTML entities
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#x27;')
-      .replace(/\//g, '&#x2F;')
-      // Remove script tags
-      .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
-      // Remove event handlers
-      .replace(/on\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-      // Remove javascript: protocol
-      .replace(/javascript\s*:/gi, '')
-      // Remove data: protocol (potential XSS vector)
-      .replace(/data\s*:/gi, '')
-      // Remove vbscript: protocol
-      .replace(/vbscript\s*:/gi, '')
-      // Remove expression() CSS (IE specific)
-      .replace(/expression\s*\([^)]*\)/gi, '');
+    if (Array.isArray(obj)) {
+      for (let i = 0; i < obj.length; i++) {
+        const hit = this.findXss(obj[i], `${path}[${i}]`);
+        if (hit) return hit;
+      }
+      return null;
+    }
+    if (typeof obj === 'object') {
+      for (const [key, value] of Object.entries(obj)) {
+        const hit = this.findXss(value, path ? `${path}.${key}` : key);
+        if (hit) return hit;
+      }
+    }
+    return null;
   }
 }

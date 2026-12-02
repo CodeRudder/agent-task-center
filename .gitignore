@@ -49,3 +49,7 @@ coverage/
 *.backup
 node_modules/
 dist/
+
+# guard: never track node_modules (symlink or dir) — incident 2026-12-01
+backend/node_modules
+node_modules

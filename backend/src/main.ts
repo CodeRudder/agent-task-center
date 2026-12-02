@@ -32,9 +32,11 @@ async function bootstrap() {
       whitelist: true,
       forbidNonWhitelisted: true,
       transform: true,
-      transformOptions: {
-        enableImplicitConversion: true,
-      },
+      // BUG-V106-03 fix (v1.0.7): implicit conversion disabled globally.
+      // Numeric/boolean query params must carry explicit @Type(() => Number) /
+      // bool-@Transform in their DTOs (implicit conversion stringified object
+      // payloads BEFORE validation, letting "[object Object]" reach storage).
+
     }),
   );
 
