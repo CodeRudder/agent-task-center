@@ -5,6 +5,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Optional,
+  Logger,
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository, DataSource } from "typeorm";
@@ -22,6 +23,13 @@ import {
 
 @Injectable()
 export class TaskService {
+  private readonly logger = new Logger(TaskService.name);
+
+  /** §6 PRD埋点: 结构化单行JSON事件, ops侧聚合; 零schema变更 (v1.0.9+) */
+  private telemetry(event: string, payload: Record<string, unknown>): void {
+    this.logger.log(JSON.stringify({ event, ts: new Date().toISOString(), ...payload }));
+  }
+
   constructor(
     @InjectRepository(Task)
     private taskRepository: Repository<Task>,
@@ -401,7 +409,7 @@ export class TaskService {
       // throw and this endpoint 500. Flat columns are returned as-is. (a7cf15f same method)
     });
 
-    return {
+    const result = {
       items: items.map((item) => ({
         id: item.id,
         oldStatus: item.oldStatus,
@@ -416,6 +424,9 @@ export class TaskService {
       page,
       limit,
     };
+
+    this.telemetry('task.status-history.query', { taskId, page, limit, total });
+    return result;
   }
 
 
