@@ -7,12 +7,17 @@ import {
 import { ApiTags, ApiBearerAuth, ApiOperation } from '@nestjs/swagger';
 import { AgentsService } from '../agents/agents.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
-import { QueryAgentDto } from '../agents/dto/agent.dto';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../../common/decorators/roles.decorator';
+// C-4: def1(agent.dto)死副本已删 — 统一引barrel(=query-agent.dto def2正本)
+import { QueryAgentDto } from '../agents/dto';
 
 @ApiTags('admin')
 @ApiBearerAuth()
 @Controller('admin')
-@UseGuards(JwtAuthGuard)
+// BUG-V108-01: @Roles('admin')收紧 — 配对前置已满足(FE @54f0599 /admin/agents调用者归零, 不切换不收紧闭环)
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('admin')
 export class AdminController {
   constructor(private readonly agentsService: AgentsService) {}
 

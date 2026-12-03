@@ -5,6 +5,7 @@ import Redis from 'ioredis';
 import { getRedisConnectionToken } from '@nestjs-modules/ioredis';
 import { LockoutService } from '../../src/modules/auth/lockout.service';
 import { AdminLockoutsController } from '../../src/modules/auth/admin-lockouts.controller';
+import { JwtAuthGuard } from '../../src/modules/auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../src/modules/auth/guards/roles.guard';
 
 // Lesson #13: controller参数装饰层只有真HTTP e2e能验 —
@@ -18,6 +19,8 @@ describe('AdminLockoutsController (HTTP binding e2e)', () => {
       controllers: [AdminLockoutsController],
       providers: [LockoutService, { provide: getRedisConnectionToken('default'), useValue: redis }],
     })
+      .overrideGuard(JwtAuthGuard)
+      .useValue({ canActivate: () => true }) // v1.0.9 P2: 路由补JwtAuthGuard — harness穿透(认证语义由auth套件覆盖)
       .overrideGuard(RolesGuard)
       .useValue({ canActivate: () => true }) // RBAC语义由roles.guard.spec覆盖; 此处只验参数绑定层
       .compile();
