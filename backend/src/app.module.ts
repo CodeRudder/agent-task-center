@@ -1,4 +1,4 @@
-import { Module, NestModule, MiddlewareConsumer } from '@nestjs/common';
+import { Module, NestModule, MiddlewareConsumer, ClassSerializerInterceptor } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { APP_GUARD, APP_INTERCEPTOR, APP_FILTER } from '@nestjs/core';
@@ -126,6 +126,8 @@ import { jwtConfig } from './config/jwt.config';
     { provide: APP_INTERCEPTOR, useClass: TransformInterceptor },
     // Agent API access log (PRD 5.2, token-redacted)
     { provide: APP_INTERCEPTOR, useClass: ApiAccessLogInterceptor },
+    // BUG-V108-03: ClassSerializer为最内层(数组末位=贴近handler)——先剥@Exclude字段, 再进access log与信封
+    { provide: APP_INTERCEPTOR, useClass: ClassSerializerInterceptor },
     // Token expiry sweeper (V5 Sprint 2)
     TokenExpirySweeperService,
     // Global Guards - JWT Authentication
