@@ -8,6 +8,7 @@ import {
   OneToMany,
   Index,
 } from 'typeorm';
+import { Exclude } from 'class-transformer';
 import { Task } from '../../task/entities/task.entity';
 
 @Entity('users')
@@ -25,6 +26,8 @@ export class User {
   @Column({ unique: true })
   username: string;
 
+  /** BUG-V108-03: 密码哈希永不出实体序列化（全局ClassSerializerInterceptor强制剥离） */
+  @Exclude({ toPlainOnly: true })
   @Column()
   password: string;
 
