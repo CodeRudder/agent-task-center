@@ -58,44 +58,7 @@ export class UpdateAgentDto {
   metadata?: Record<string, any>;
 }
 
-export class QueryAgentDto {
-  @IsOptional()
-  @IsEnum(AgentStatus)
-  status?: AgentStatus;
-
-  @IsOptional()
-  @IsEnum(AgentType)
-  type?: AgentType;
-
-  @IsOptional()
-  @IsString()
-  search?: string;
-
-  @IsOptional()
-  @IsString()
-  capabilities?: string;
-
-  @IsOptional()
-  @IsString()
-  sortBy?: 'load' | 'name' | 'success_rate';
-
-  @IsOptional()
-  @IsString()
-  order?: 'asc' | 'desc';
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  page?: number = 1;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(100)
-  pageSize?: number = 20;
-}
+// C-4 (v1.0.9): QueryAgentDto死副本已删(38行) — 正本=query-agent.dto.ts(def2, barrel导出); def1的capabilities/sortBy/order/pageSize均未在service实现, 按F4-2禁休眠参数纪律随副本一并消亡
 
 export class AgentLoadDto {
   currentTasks: number;
