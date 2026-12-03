@@ -46,10 +46,8 @@ export class AgentsService {
     }
 
     if (search) {
-      qb.andWhere(
-        '(agent.name ILIKE :search OR agent.description ILIKE :search)',
-        { search: `%${search}%` },
-      );
+      // BUG-V108-02: agent.description列不存在(entity无此字段)致search全量500 — 收敛为name单列ILIKE
+      qb.andWhere('agent.name ILIKE :search', { search: `%${search}%` });
     }
 
     qb.orderBy('agent.createdAt', 'DESC')
