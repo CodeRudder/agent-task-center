@@ -4,6 +4,7 @@ import { TaskService } from './services/task.service';
 import { TaskStatusMachineService } from './services/task-status-machine.service';
 import { TaskController } from './task.controller';
 import { Task } from './entities/task.entity';
+import { Agent } from '../agents/entities/agent.entity';
 import { Subtask } from './entities/subtask.entity';
 import { TaskDependency } from './entities/task-dependency.entity';
 import { TaskStatusHistory } from './entities/task-status-history.entity';
@@ -15,7 +16,7 @@ import { CommentModule } from '../comment/comment.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Task, Subtask, TaskDependency, TaskStatusHistory]),
+    TypeOrmModule.forFeature([Task, Subtask, TaskDependency, TaskStatusHistory, Agent]),
     CommentModule,
   ],
   controllers: [TaskController, SubtaskController, TaskDependencyController],

@@ -4,10 +4,12 @@ import {
   NotFoundException,
   BadRequestException,
   ForbiddenException,
+  Optional,
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository, DataSource } from "typeorm";
 import { toUserSummary } from '../../user/dto/user-summary.dto';
+import { Agent } from '../../agents/entities/agent.entity';
 import { TaskPriority, Task, TaskStatus } from "../entities/task.entity";
 import { TaskStatusHistory, ChangedByType } from "../entities/task-status-history.entity";
 import { TaskStatusMachineService } from "./task-status-machine.service";
@@ -27,7 +29,24 @@ export class TaskService {
     private statusHistoryRepository: Repository<TaskStatusHistory>,
     private statusMachine: TaskStatusMachineService,
     private dataSource: DataSource,
+    // @Optional(末位防TS1016): 仅assignee-options(v1.0.9)消费; 既有单测DI面零扰动 — prod由TaskModule forFeature([.., Agent])保证
+    @Optional()
+    @InjectRepository(Agent)
+    private agentRepository?: Repository<Agent>,
   ) {}
+
+  /**
+   * GET /tasks/assignee-options (v1.0.9 方案①: dev2 FE switch依赖, 不切换不收紧配对前置)
+   * 契约: 登录可读(仅JwtAuthGuard, 无@Roles), 纯数组 {id,name,status}[], 无分页信封
+   * 数据源=agents表(与退役/admin/agents列表线同源, FE仅消费id+name)
+   */
+  async getAssigneeOptions(): Promise<Array<{ id: string; name: string; status: Agent['status'] }>> {
+    if (!this.agentRepository) throw new Error('Agent repo not registered (TaskModule forFeature missing Agent)');
+    return this.agentRepository.find({
+      select: { id: true, name: true, status: true },
+      order: { name: 'ASC' },
+    });
+  }
 
   /**
    * 指派引用完整性校验 (Architect C方案终裁; P1穿透修复: 此文件为module/controller实际绑定正本,

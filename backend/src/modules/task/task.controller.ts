@@ -16,6 +16,7 @@ import {
   ApiBearerAuth,
   ApiOperation,
   ApiQuery,
+  ApiOkResponse,
 } from "@nestjs/swagger";
 import { TaskService } from "./services/task.service";
 import { CommentService } from "../comment/comment.service";
@@ -99,6 +100,25 @@ export class TaskController {
       sortBy: sortBy || 'updatedAt',
       sortOrder: sortOrder || 'DESC',
     });
+  }
+
+  /**
+   * v1.0.9 方案①: 登录可读负责人选项(代理自/admin/agents线迁移)
+   * 配对纪律: dev2 FE切本端点后, admin.controller才收紧@Roles('admin') — 不切换不收紧
+   * 注意: 静态段必须声明在 @Get(':id') 之前, 否则被路径参数吞掉
+   */
+  @Get("assignee-options")
+  @ApiOperation({ summary: "负责人选项列表(登录可读, 六字段面无关, 纯数组{id,name,status})" })
+  @ApiOkResponse({ status: 200, description: "纯数组, 无分页信封", schema: {
+    type: "array",
+    items: { type: "object", properties: {
+      id: { type: "string", format: "uuid" },
+      name: { type: "string" },
+      status: { type: "string", enum: ["online", "offline", "busy"] },
+    }, required: ["id", "name", "status"] },
+  } })
+  async getAssigneeOptions() {
+    return this.taskService.getAssigneeOptions();
   }
 
   @Get(":id")

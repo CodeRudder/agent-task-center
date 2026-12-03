@@ -12,6 +12,7 @@ import { CommentMention } from '../../src/modules/comment/entities/comment-menti
 import { CommentHistory } from '../../src/modules/comment/entities/comment-history.entity';
 import { NotificationService } from '../../src/modules/notification/notification.service';
 import { User } from '../../src/modules/user/entities/user.entity';
+import { Agent } from '../../src/modules/agents/entities/agent.entity';
 import { toUserSummary } from '../../src/modules/user/dto/user-summary.dto';
 
 /**
@@ -67,6 +68,7 @@ describe('BUG-V108-03 user projection leak locks', () => {
 
   describe('task.service projection', () => {
     let svc: TaskService;
+    const agentRepo = { find: jest.fn().mockResolvedValue([{ id: 'a-1', name: 'Agent One', status: 'online' }]) };
     const fullTask = () => ({
       id: 't-1', title: 'T', status: TaskStatus.TODO, assignee: { ...FULL_USER },
       dependencies: [], statusHistories: [], updatedAt: new Date('2026-01-02T00:00:00Z'),
@@ -91,6 +93,7 @@ describe('BUG-V108-03 user projection leak locks', () => {
         providers: [
           TaskService,
           { provide: getRepositoryToken(Task), useValue: repo },
+          { provide: getRepositoryToken(Agent), useValue: agentRepo },
           { provide: getRepositoryToken(TaskStatusHistory), useValue: {} },
           { provide: TaskStatusMachineService, useValue: { validateTransition: jest.fn(), requireReason: jest.fn().mockReturnValue(false) } },
           { provide: DataSource, useValue: { query: jest.fn().mockResolvedValue([{ ok: true }]), transaction: jest.fn() } },
@@ -112,6 +115,14 @@ describe('BUG-V108-03 user projection leak locks', () => {
     it('should_project_assignee_six_fields_when_findIncremental', async () => {
       const { data } = await svc.findIncremental({ since: '2026-01-01T00:00:00Z' });
       expectSixField(data[0].assignee as unknown as Record<string, unknown>);
+    });
+
+    it('should_return_pure_array_three_fields_when_getAssigneeOptions', async () => {
+      // v1.0.9方案①契约锁: {id,name,status}[], 无分页信封, select白名单(不裸Agent实体)
+      const opts = await svc.getAssigneeOptions();
+      expect(agentRepo.find).toHaveBeenCalledWith(expect.objectContaining({ select: { id: true, name: true, status: true } }));
+      expect(Array.isArray(opts)).toBe(true);
+      expect(Object.keys(opts[0]).sort()).toEqual(['id', 'name', 'status'].sort());
     });
   });
 
