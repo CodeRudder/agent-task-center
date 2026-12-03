@@ -7,6 +7,7 @@ import {
 } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository, DataSource } from "typeorm";
+import { toUserSummary } from '../../user/dto/user-summary.dto';
 import { TaskPriority, Task, TaskStatus } from "../entities/task.entity";
 import { TaskStatusHistory, ChangedByType } from "../entities/task-status-history.entity";
 import { TaskStatusMachineService } from "./task-status-machine.service";
@@ -117,6 +118,12 @@ export class TaskService {
 
     const [items, total] = await queryBuilder.getManyAndCount();
 
+    // BUG-V108-03: assignee 六字段安全投影（password/phone/feishuOpenId/preferences 不出关系面）
+    // 未加载/空assignee保持原形态(undefined/null), 键集不新增 — 零响应形状漂移
+    for (const item of items) {
+      if (item.assignee) item.assignee = toUserSummary(item.assignee) as any;
+    }
+
     return { items, total };
   }
 
@@ -148,6 +155,9 @@ export class TaskService {
         }
       }
     }
+
+    // BUG-V108-03: assignee 六字段安全投影（detail 面同口径）
+    if (task.assignee) task.assignee = toUserSummary(task.assignee) as any;
 
     // Add isBlockedByDependency to the response
     return {
@@ -453,6 +463,11 @@ export class TaskService {
     // 判断是否有更多数据
     const hasMore = tasks.length > limit;
     const data = hasMore ? tasks.slice(0, limit) : tasks;
+
+    // BUG-V108-03: assignee 六字段安全投影（增量面同口径, 空值透传）
+    for (const t of data) {
+      if (t.assignee) t.assignee = toUserSummary(t.assignee) as any;
+    }
 
     // 计算下一页的游标（最后一条记录的updatedAt时间戳）
     const nextCursor = data.length > 0 ? data[data.length - 1].updatedAt.toISOString() : null;

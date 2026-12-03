@@ -9,6 +9,22 @@ import { CommentHistory } from './entities/comment-history.entity';
 import { CreateCommentDto, UpdateCommentDto } from './dto/comment.dto';
 import { NotificationService } from '../notification/notification.service';
 import { User } from '../user/entities/user.entity';
+import { toUserSummary } from '../user/dto/user-summary.dto';
+
+/** BUG-V108-03: 评论面 User 关系全量投影为六字段（author/mentionedUser/replies.author/histories.editor） */
+function stripCommentUsers(c: Comment): Comment {
+  if (c.author) c.author = toUserSummary(c.author) as any;
+  if (c.mentions) {
+    for (const m of c.mentions) if (m.mentionedUser) m.mentionedUser = toUserSummary(m.mentionedUser) as any;
+  }
+  if (c.replies) {
+    for (const r of c.replies) if (r.author) r.author = toUserSummary(r.author) as any;
+  }
+  if (c.histories) {
+    for (const h of c.histories) if (h.editor) h.editor = toUserSummary(h.editor) as any;
+  }
+  return c;
+}
 
 @Injectable()
 export class CommentService {
@@ -137,6 +153,11 @@ export class CommentService {
       take: pageSize,
     });
 
+    // BUG-V108-03: author/mentionedUser/replies.author 六字段安全投影
+    for (const c of comments) {
+      stripCommentUsers(c);
+    }
+
     return {
       total,
       page,
@@ -156,7 +177,8 @@ export class CommentService {
       throw new NotFoundException('评论不存在');
     }
 
-    return comment;
+    // BUG-V108-03: author/mentionedUser/histories.editor 六字段安全投影
+    return stripCommentUsers(comment);
   }
 
   // 更新评论
