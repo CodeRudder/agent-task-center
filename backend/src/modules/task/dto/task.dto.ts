@@ -223,28 +223,4 @@ export class QueryTaskDto {
   sortOrder?: string;
 }
 
-export class UpdateTaskStatusDto {
-  @ApiProperty({ enum: TaskStatus })
-  @IsEnum(TaskStatus)
-  status: TaskStatus;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  reason?: string;
-}
-
-export class GetStatusHistoriesQuery {
-  @ApiPropertyOptional({ minimum: 1, default: 1 })
-  @IsOptional()
-  @IsInt()
-  @Min(1)
-  page?: number;
-
-  @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 20 })
-  @IsOptional()
-  @IsInt()
-  @Min(1)
-  @Max(100)
-  pageSize?: number;
-}
+// C-1 (v1.0.9): 死副本UpdateTaskStatusDto/GetStatusHistoriesQuery已删除(24行) — 活正本在update-task-status.dto.ts, controller/spec均引活件; 证据卡backlog/2026-12-03-c1-deadcopy-evidence-card.md
