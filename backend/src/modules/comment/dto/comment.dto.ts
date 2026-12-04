@@ -25,7 +25,8 @@ export class CreateCommentDto {
   })
   @IsOptional()
   @IsArray()
-  @IsUUID('4', { each: true })
+  // TD-2026-12-04-01: 放宽至any-version（seed用户a0000000-…非RFC4122 v4, 格式校验保留）
+  @IsUUID('loose', { each: true })
   mentions?: string[];
 
   @ApiPropertyOptional({ 
@@ -35,7 +36,7 @@ export class CreateCommentDto {
   })
   @IsOptional()
   @IsArray()
-  @IsUUID('4', { each: true })
+  @IsUUID('loose', { each: true })
   notifyUsers?: string[];
 }
 

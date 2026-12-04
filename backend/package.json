@@ -22,6 +22,9 @@
     "migration:generate": "npm run typeorm -- migration:generate -d src/config/data-source.ts",
     "migration:run": "npm run typeorm -- migration:run -d src/config/data-source.ts",
     "migration:revert": "npm run typeorm -- migration:revert -d src/config/data-source.ts",
+    "typeorm:dist": "node node_modules/typeorm/cli.js",
+    "migration:run:dist": "npm run typeorm:dist -- migration:run -d dist/src/config/data-source.js",
+    "migration:revert:dist": "npm run typeorm:dist -- migration:revert -d dist/src/config/data-source.js",
     "guard:hygiene": "bash scripts/guard-no-backup-files.sh",
     "pretest": "bash scripts/guard-no-backup-files.sh"
   },

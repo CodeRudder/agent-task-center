@@ -3,13 +3,41 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DeepPartial } from 'typeorm';
 import { Notification, NotificationType } from './entities/notification.entity';
 import { CreateNotificationDto, QueryNotificationDto, PushNotificationDto } from './dto/notification.dto';
+import { User } from '../user/entities/user.entity';
+import { Agent } from '../agents/entities/agent.entity';
+import { toUserSummary } from '../user/dto/user-summary.dto';
+import { toAgentSummary } from '../agents/dto/agent-summary.dto';
 
 @Injectable()
 export class NotificationService {
   constructor(
     @InjectRepository(Notification)
     private readonly notificationRepository: Repository<Notification>,
+    @InjectRepository(User)
+    private readonly userRepository: Repository<User>,
+    @InjectRepository(Agent)
+    private readonly agentRepository: Repository<Agent>,
   ) {}
+
+  /**
+   * v1.0.11批①: sender投影 — V108-03六字段白名单同形出参（PM开工令2026-12-04）
+   * user域(senderUserId)→UserSummaryDto；agent域(senderAgentId)→AgentSummaryDto；
+   * 双空=系统通知→null。键集纪律（architect注记b, 2026-12-04 20:00）：
+   * raw senderUser关系键+senderUserId/senderAgentId裸列键零投放；
+   * 裸列摘除仅作用响应对象（读路径无持久化；save/remove按主键工作, undefined属性不入UPDATE SET）。
+   * P3候办（architect注记a）: v1.0.12卫生批改纯spread映射替代原位变异。
+   */
+  private projectSender(notification: Notification): Notification {
+    if (notification.senderUser) {
+      notification.sender = toUserSummary(notification.senderUser) as any;
+    } else if (notification.sender) {
+      notification.sender = toAgentSummary(notification.sender) as any;
+    }
+    delete (notification as any).senderUser;
+    delete (notification as any).senderUserId;
+    delete (notification as any).senderAgentId;
+    return notification;
+  }
 
   async create(createNotificationDto: CreateNotificationDto): Promise<Notification> {
     // DTO契约保持recipientId/senderId（admin API，agent域语义=原FK口径），内部映射双列（BUG-2026-12-04-02 schema）；push发起人=user域→sender_user_id（定稿v2）
@@ -48,20 +76,23 @@ export class NotificationService {
     // Count total
     const total = await queryBuilder.getCount();
 
-    // Get paginated results
+    // Get paginated results（sender双域关系预载→六字段投影, v1.0.11批①）
     const items = await queryBuilder
+      .leftJoinAndSelect('notification.senderUser', 'senderUser')
+      .leftJoinAndSelect('notification.sender', 'senderAgent')
       .orderBy('notification.createdAt', 'DESC')
       .skip((page - 1) * pageSize)
       .take(pageSize)
       .getMany();
 
-    return { items, total };
+    return { items: items.map((n) => this.projectSender(n)), total };
   }
 
   async findOne(id: string, userId: string): Promise<Notification> {
+    // v1.0.11批①: sender双域预载投影；raw recipient关系不再加载（列上recipientUserId已够鉴权, 六字段纪律）
     const notification = await this.notificationRepository.findOne({
       where: { id },
-      relations: ['recipient', 'sender', 'relatedTask'],
+      relations: ['senderUser', 'sender', 'relatedTask'],
     });
 
     if (!notification) {
@@ -72,7 +103,7 @@ export class NotificationService {
       throw new ForbiddenException('Access denied');
     }
 
-    return notification;
+    return this.projectSender(notification);
   }
 
   async update(

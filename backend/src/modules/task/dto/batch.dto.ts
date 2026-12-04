@@ -44,7 +44,7 @@ export class TaskCreateItemDto {
   @ApiPropertyOptional({ description: '标签ID数组' })
   @IsOptional()
   @IsArray()
-  @IsUUID('4', { each: true })
+  @IsUUID('loose', { each: true })
   tagIds?: string[];
 
   @ApiPropertyOptional({ description: '父任务ID' })
@@ -60,7 +60,7 @@ export class BatchUpdateTaskDto {
   @ApiProperty({ description: '任务ID数组', maxItems: 500 })
   @IsArray()
   @ArrayMaxSize(500, { message: '单次最多编辑500个任务' })
-  @IsUUID('4', { each: true })
+  @IsUUID('loose', { each: true })
   taskIds: string[];
 
   @ApiPropertyOptional({ description: '优先级', enum: TaskPriority })
@@ -81,7 +81,7 @@ export class BatchUpdateTaskDto {
   @ApiPropertyOptional({ description: '标签ID数组' })
   @IsOptional()
   @IsArray()
-  @IsUUID('4', { each: true })
+  @IsUUID('loose', { each: true })
   tagIds?: string[];
 }
 
@@ -92,7 +92,7 @@ export class BatchDeleteTaskDto {
   @ApiProperty({ description: '任务ID数组', maxItems: 200 })
   @IsArray()
   @ArrayMaxSize(200, { message: '单次最多删除200个任务' })
-  @IsUUID('4', { each: true })
+  @IsUUID('loose', { each: true })
   taskIds: string[];
 }
 
