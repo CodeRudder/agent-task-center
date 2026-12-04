@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, DeepPartial } from 'typeorm';
 import { Notification, NotificationType } from './entities/notification.entity';
 import { CreateNotificationDto, QueryNotificationDto, PushNotificationDto } from './dto/notification.dto';
 
@@ -12,7 +12,14 @@ export class NotificationService {
   ) {}
 
   async create(createNotificationDto: CreateNotificationDto): Promise<Notification> {
-    const notification = this.notificationRepository.create(createNotificationDto);
+    // DTO契约保持recipientId/senderId（agent域语义），内部映射双列（BUG-2026-12-04-02 schema）
+    const { recipientId, senderId, ...rest } = createNotificationDto;
+    const payload = {
+      ...rest,
+      recipientAgentId: recipientId,
+      senderAgentId: senderId ?? null,
+    } as DeepPartial<Notification>;
+    const notification = this.notificationRepository.create(payload);
     return await this.notificationRepository.save(notification);
   }
 
@@ -24,7 +31,7 @@ export class NotificationService {
 
     const queryBuilder = this.notificationRepository
       .createQueryBuilder('notification')
-      .where('notification.recipientId = :agentId', { agentId });
+      .where('notification.recipientAgentId = :agentId', { agentId });
 
     // Filter by status
     if (status === 'read') {
@@ -61,7 +68,7 @@ export class NotificationService {
       throw new NotFoundException('Notification not found');
     }
 
-    if (notification.recipientId !== agentId) {
+    if (notification.recipientAgentId !== agentId) {
       throw new ForbiddenException('Access denied');
     }
 
@@ -90,7 +97,7 @@ export class NotificationService {
     });
 
     const invalidIds = notifications
-      .filter(n => n.recipientId !== agentId)
+      .filter(n => n.recipientAgentId !== agentId)
       .map(n => n.id);
 
     if (invalidIds.length > 0) {
@@ -109,7 +116,7 @@ export class NotificationService {
 
   async markAllAsRead(agentId: string): Promise<{ count: number }> {
     const result = await this.notificationRepository.update(
-      { recipientId: agentId, isRead: false },
+      { recipientAgentId: agentId, isRead: false },
       { isRead: true, readAt: new Date() },
     );
 
@@ -128,7 +135,7 @@ export class NotificationService {
     });
 
     const invalidIds = notifications
-      .filter(n => n.recipientId !== agentId)
+      .filter(n => n.recipientAgentId !== agentId)
       .map(n => n.id);
 
     if (invalidIds.length > 0) {
@@ -146,22 +153,25 @@ export class NotificationService {
 
   async getUnreadCount(agentId: string): Promise<number> {
     return await this.notificationRepository.count({
-      where: { recipientId: agentId, isRead: false },
+      where: { recipientAgentId: agentId, isRead: false },
     });
   }
 
   async push(pushNotificationDto: PushNotificationDto, senderId: string): Promise<Notification> {
-    const notification = this.notificationRepository.create({
-      ...pushNotificationDto,
-      senderId,
-    });
+    const { recipientId, ...rest } = pushNotificationDto;
+    const payload = {
+      ...rest,
+      recipientAgentId: recipientId,
+      senderAgentId: senderId,
+    } as DeepPartial<Notification>;
+    const notification = this.notificationRepository.create(payload);
 
     return await this.notificationRepository.save(notification);
   }
 
   async createTaskCreatedNotification(task: any): Promise<Notification> {
     const notification = this.notificationRepository.create({
-      recipientId: task.creatorId,
+      recipientUserId: task.creatorId,
       type: NotificationType.TASK_CREATED,
       title: 'New task created',
       content: `Task "${task.title}" has been created successfully.`,
@@ -177,7 +187,7 @@ export class NotificationService {
     }
 
     const notification = this.notificationRepository.create({
-      recipientId: task.assigneeId,
+      recipientAgentId: task.assigneeId,
       type: NotificationType.TASK_ASSIGNED,
       title: 'New task assigned',
       content: `You have been assigned task "${task.title}".`,
@@ -193,7 +203,7 @@ export class NotificationService {
     }
 
     const notification = this.notificationRepository.create({
-      recipientId: task.creatorId,
+      recipientUserId: task.creatorId,
       type: NotificationType.TASK_COMPLETED,
       title: 'Task completed',
       content: `Task "${task.title}" has been completed.`,
@@ -209,8 +219,8 @@ export class NotificationService {
     }
 
     const notification = this.notificationRepository.create({
-      recipientId: comment.task.creatorId,
-      senderId: comment.authorId,
+      recipientUserId: comment.task.creatorId,
+      senderUserId: comment.authorId,
       type: NotificationType.COMMENT_ADDED,
       title: 'New comment added',
       content: `A new comment has been added to task "${comment.task.title}".`,
@@ -232,8 +242,8 @@ export class NotificationService {
     mentionedUserId: string,
   ): Promise<Notification> {
     const notification = this.notificationRepository.create({
-      recipientId: mentionedUserId,
-      senderId: comment.authorId,
+      recipientUserId: mentionedUserId,
+      senderUserId: comment.authorId,
       type: NotificationType.COMMENT_MENTION,
       title: 'You were mentioned in a comment',
       content: `You were mentioned in a comment on task "${comment.task?.title || 'Unknown task'}".`,
@@ -260,8 +270,8 @@ export class NotificationService {
     }
 
     const notification = this.notificationRepository.create({
-      recipientId: parentComment.authorId,
-      senderId: comment.authorId,
+      recipientUserId: parentComment.authorId,
+      senderUserId: comment.authorId,
       type: NotificationType.COMMENT_REPLY,
       title: 'Your comment received a reply',
       content: `Your comment on task "${comment.task?.title || 'Unknown task'}" received a reply.`,

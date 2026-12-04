@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { DataSource } from 'typeorm';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import { getRepositoryToken } from '@nestjs/typeorm';
@@ -6,6 +7,7 @@ import { AppModule } from '../../src/app.module';
 import { Notification } from '../../src/modules/notification/entities/notification.entity';
 import { NotificationType } from '../../src/modules/notification/entities/notification.entity';
 import { Task } from '../../src/modules/task/entities/task.entity';
+import { User } from '../../src/modules/user/entities/user.entity';
 
 /**
  * BUG-2026-12-04-02 集成断言（真库FK层，v1.0.9.3批激活）。
@@ -15,11 +17,10 @@ import { Task } from '../../src/modules/task/entities/task.entity';
  * 纯mock单测（notification-relations-lock.spec.ts 3锁）触不到真FK——本spec用
  * TEST库(5433/agent_task_test)走全链补位。
  *
- * ⏸ describe.skip 原因：当前schema下断言必红（BUG-02未修）。
- * ✅ 激活条件：architect schema定稿（C双收件列 vs A+agent面兼容）落地修复后，
- *    recipient查询谓词按定稿schema调整（TODO标注处），随v1.0.9.3一起转绿。
+ * ✅ v1.0.9.3已激活：架构终裁C方案（双收件列+XOR CHECK）已落地migration
+ *    1000000000001-NotificationDualRecipient；含XOR双负例（真实FK/CHECK层，非mock）。
  */
-describe.skip('Comment notification FK chain (BUG-2026-12-04-02, v1.0.9.3)', () => {
+describe('Comment notification FK chain (BUG-2026-12-04-02, v1.0.9.3)', () => {
   let app: INestApplication;
   let creatorToken: string;
   let commenterToken: string;
@@ -55,7 +56,22 @@ describe.skip('Comment notification FK chain (BUG-2026-12-04-02, v1.0.9.3)', () 
     };
     creatorToken = await mk('creator');
     commenterToken = await mk('commenter');
+
+    // commenter晋admin：canAccessTask=creator∨assignee∨admin，admin合法参与他人任务评论
+    // （G3参与门有独立spec覆盖；本spec聚焦真FK通知链，口径=QA"自建账号+DB晋admin"）
+    const ds = app.get(DataSource);
+    await ds.query(`UPDATE users SET role = 'admin' WHERE email = $1`, [
+      `fkx_${runId}_commenter@sprint.local`,
+    ]);
   });
+
+  /** TEST库种子agent（b0000000-…）——负例/正例需真实agent id以隔离CHECK为唯一违反源 */
+  const getSeedAgentId = async (): Promise<string> => {
+    const ds = app.get(DataSource);
+    const r = await ds.query(`SELECT id FROM agents ORDER BY id LIMIT 1`);
+    expect(r.length).toBeGreaterThan(0);
+    return r[0].id;
+  };
 
   afterAll(async () => {
     await app.close();
@@ -83,14 +99,14 @@ describe.skip('Comment notification FK chain (BUG-2026-12-04-02, v1.0.9.3)', () 
       .send({ content: 'integration comment for fk chain' })
       .expect(201);
 
-    // 4. 断言：creator名下存在COMMENT_ADDED通知且FK未被吞
-    //    TODO(v1.0.9.3): schema定稿后改为 recipient_user_id / recipient_agent_id 双列谓词
+    // 4. 断言：creator名下存在COMMENT_ADDED通知且FK未被吞（C方案=写recipient_user_id列）
     const repo = app.get(getRepositoryToken(Notification));
     const rows = await repo.find({
       where: { relatedTaskId: taskId, type: NotificationType.COMMENT_ADDED },
     });
     expect(rows.length).toBeGreaterThan(0);
-    expect(rows[0].recipientId).toBe(creatorUserId);
+    expect(rows[0].recipientUserId).toBe(creatorUserId);
+    expect(rows[0].recipientAgentId).toBeNull();
   });
 
   it('should_not_notify_when_commenter_is_task_creator', async () => {
@@ -112,5 +128,58 @@ describe.skip('Comment notification FK chain (BUG-2026-12-04-02, v1.0.9.3)', () 
       where: { relatedTaskId: selfTaskId, type: NotificationType.COMMENT_ADDED },
     });
     expect(rows.length).toBe(0);
+  });
+
+  describe('XOR CHECK negatives (真实DB约束层)', () => {
+    const expectReject = async (patch: Record<string, unknown>, constraint: string) => {
+      const repo = app.get(getRepositoryToken(Notification));
+      await expect(
+        repo.save(
+          repo.create({
+            type: NotificationType.SYSTEM_MESSAGE,
+            title: 'xor probe',
+            ...patch,
+          } as any),
+        ),
+      ).rejects.toThrow(new RegExp(constraint));
+    };
+
+    it('should_reject_when_both_recipient_columns_null (CK_notif_recipient_xor)', async () => {
+      await expectReject(
+        { recipientAgentId: null, recipientUserId: null },
+        'CK_notif_recipient_xor',
+      );
+    });
+
+    it('should_reject_when_both_recipient_columns_set (CK_notif_recipient_xor)', async () => {
+      await expectReject(
+        { recipientAgentId: await getSeedAgentId(), recipientUserId: creatorUserId },
+        'CK_notif_recipient_xor',
+      );
+    });
+
+    it('should_reject_when_both_sender_columns_set (CK_notif_sender_atmost1)', async () => {
+      await expectReject(
+        {
+          recipientAgentId: await getSeedAgentId(),
+          senderAgentId: await getSeedAgentId(),
+          senderUserId: creatorUserId,
+        },
+        'CK_notif_sender_atmost1',
+      );
+    });
+
+    it('should_accept_system_notification_with_both_sender_columns_null', async () => {
+      const repo = app.get(getRepositoryToken(Notification));
+      const saved = await repo.save(
+        repo.create({
+          recipientAgentId: await getSeedAgentId(),
+          type: NotificationType.SYSTEM_MESSAGE,
+          title: 'xor probe accept',
+        } as any),
+      );
+      expect(saved.id).toBeDefined();
+      await repo.delete(saved.id); // 探针清零
+    });
   });
 });
