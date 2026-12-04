@@ -92,7 +92,7 @@ export class UpdateNotificationDto {
 
 export class MarkAsReadDto {
   @ApiProperty({ example: ['uuid1', 'uuid2'] })
-  @IsUUID('4', { each: true })
+  @IsUUID('loose', { each: true })
   notificationIds: string[];
 }
 

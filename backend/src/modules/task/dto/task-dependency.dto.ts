@@ -101,6 +101,6 @@ export class CycleDetectionResponseDto {
 export class SetDependenciesDto {
   @ApiProperty({ description: '依赖的任务ID数组', type: [String] })
   @IsArray()
-  @IsUUID('4', { each: true })
+  @IsUUID('loose', { each: true })
   dependsOnTaskIds: string[];
 }
