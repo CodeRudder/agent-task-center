@@ -22,7 +22,10 @@ export class NotificationService {
   /**
    * v1.0.11批①: sender投影 — V108-03六字段白名单同形出参（PM开工令2026-12-04）
    * user域(senderUserId)→UserSummaryDto；agent域(senderAgentId)→AgentSummaryDto；
-   * 双空=系统通知→null。raw senderUser关系键不出参（键集纪律）。
+   * 双空=系统通知→null。键集纪律（architect注记b, 2026-12-04 20:00）：
+   * raw senderUser关系键+senderUserId/senderAgentId裸列键零投放；
+   * 裸列摘除仅作用响应对象（读路径无持久化；save/remove按主键工作, undefined属性不入UPDATE SET）。
+   * P3候办（architect注记a）: v1.0.12卫生批改纯spread映射替代原位变异。
    */
   private projectSender(notification: Notification): Notification {
     if (notification.senderUser) {
@@ -31,6 +34,8 @@ export class NotificationService {
       notification.sender = toAgentSummary(notification.sender) as any;
     }
     delete (notification as any).senderUser;
+    delete (notification as any).senderUserId;
+    delete (notification as any).senderAgentId;
     return notification;
   }
 
