@@ -12,7 +12,7 @@ export class NotificationService {
   ) {}
 
   async create(createNotificationDto: CreateNotificationDto): Promise<Notification> {
-    // DTO契约保持recipientId/senderId（agent域语义），内部映射双列（BUG-2026-12-04-02 schema）
+    // DTO契约保持recipientId/senderId（admin API，agent域语义=原FK口径），内部映射双列（BUG-2026-12-04-02 schema）；push发起人=user域→sender_user_id（定稿v2）
     const { recipientId, senderId, ...rest } = createNotificationDto;
     const payload = {
       ...rest,
@@ -24,14 +24,14 @@ export class NotificationService {
   }
 
   async findAll(
-    agentId: string,
+    userId: string,
     queryDto: QueryNotificationDto,
   ): Promise<{ items: Notification[]; total: number }> {
     const { status, type, page = 1, pageSize = 10 } = queryDto;
 
     const queryBuilder = this.notificationRepository
       .createQueryBuilder('notification')
-      .where('notification.recipientAgentId = :agentId', { agentId });
+      .where('notification.recipientUserId = :userId', { userId });
 
     // Filter by status
     if (status === 'read') {
@@ -58,7 +58,7 @@ export class NotificationService {
     return { items, total };
   }
 
-  async findOne(id: string, agentId: string): Promise<Notification> {
+  async findOne(id: string, userId: string): Promise<Notification> {
     const notification = await this.notificationRepository.findOne({
       where: { id },
       relations: ['recipient', 'sender', 'relatedTask'],
@@ -68,7 +68,7 @@ export class NotificationService {
       throw new NotFoundException('Notification not found');
     }
 
-    if (notification.recipientAgentId !== agentId) {
+    if (notification.recipientUserId !== userId) {
       throw new ForbiddenException('Access denied');
     }
 
@@ -78,9 +78,9 @@ export class NotificationService {
   async update(
     id: string,
     updateNotificationDto: any,
-    agentId: string,
+    userId: string,
   ): Promise<Notification> {
-    const notification = await this.findOne(id, agentId);
+    const notification = await this.findOne(id, userId);
 
     Object.assign(notification, updateNotificationDto);
 
@@ -89,15 +89,15 @@ export class NotificationService {
 
   async markAsRead(
     notificationIds: string[],
-    agentId: string,
+    userId: string,
   ): Promise<{ count: number }> {
-    // Verify all notifications belong to the agent
+    // Verify all notifications belong to the requesting user (定稿v2: 用户面)
     const notifications = await this.notificationRepository.find({
       where: { id: notificationIds as any },
     });
 
     const invalidIds = notifications
-      .filter(n => n.recipientAgentId !== agentId)
+      .filter(n => n.recipientUserId !== userId)
       .map(n => n.id);
 
     if (invalidIds.length > 0) {
@@ -114,28 +114,28 @@ export class NotificationService {
     return { count: result.affected || 0 };
   }
 
-  async markAllAsRead(agentId: string): Promise<{ count: number }> {
+  async markAllAsRead(userId: string): Promise<{ count: number }> {
     const result = await this.notificationRepository.update(
-      { recipientAgentId: agentId, isRead: false },
+      { recipientUserId: userId, isRead: false },
       { isRead: true, readAt: new Date() },
     );
 
     return { count: result.affected || 0 };
   }
 
-  async remove(id: string, agentId: string): Promise<void> {
-    const notification = await this.findOne(id, agentId);
+  async remove(id: string, userId: string): Promise<void> {
+    const notification = await this.findOne(id, userId);
     await this.notificationRepository.remove(notification);
   }
 
-  async removeMany(notificationIds: string[], agentId: string): Promise<{ count: number }> {
+  async removeMany(notificationIds: string[], userId: string): Promise<{ count: number }> {
     // Verify all notifications belong to the agent
     const notifications = await this.notificationRepository.find({
       where: { id: notificationIds as any },
     });
 
     const invalidIds = notifications
-      .filter(n => n.recipientAgentId !== agentId)
+      .filter(n => n.recipientUserId !== userId)
       .map(n => n.id);
 
     if (invalidIds.length > 0) {
@@ -151,9 +151,9 @@ export class NotificationService {
     return { count: result.affected || 0 };
   }
 
-  async getUnreadCount(agentId: string): Promise<number> {
+  async getUnreadCount(userId: string): Promise<number> {
     return await this.notificationRepository.count({
-      where: { recipientAgentId: agentId, isRead: false },
+      where: { recipientUserId: userId, isRead: false },
     });
   }
 
@@ -162,7 +162,7 @@ export class NotificationService {
     const payload = {
       ...rest,
       recipientAgentId: recipientId,
-      senderAgentId: senderId,
+      senderUserId: senderId,
     } as DeepPartial<Notification>;
     const notification = this.notificationRepository.create(payload);
 

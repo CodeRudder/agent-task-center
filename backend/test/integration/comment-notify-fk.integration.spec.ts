@@ -107,6 +107,17 @@ describe('Comment notification FK chain (BUG-2026-12-04-02, v1.0.9.3)', () => {
     expect(rows.length).toBeGreaterThan(0);
     expect(rows[0].recipientUserId).toBe(creatorUserId);
     expect(rows[0].recipientAgentId).toBeNull();
+
+    // 5. 用户面读路径端到端（定稿v2: GET /notifications过滤recipient_user_id=req.user.id）
+    const list = await request(app.getHttpServer())
+      .get('/api/v1/notifications')
+      .set('Authorization', `Bearer ${creatorToken}`)
+      .expect(200);
+    const items = list.body?.data?.items ?? [];
+    const mine = items.find(
+      (n: any) => n.type === NotificationType.COMMENT_ADDED && n.relatedTaskId === taskId,
+    );
+    expect(mine).toBeDefined();
   });
 
   it('should_not_notify_when_commenter_is_task_creator', async () => {
