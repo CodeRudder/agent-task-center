@@ -112,7 +112,7 @@ export class CommentService {
       // 获取完整的评论信息（包括关联数据）
       const fullComment = await this.commentRepository.findOne({
         where: { id: comment.id },
-        relations: ['task', 'task.creator', 'parent', 'parent.author'],
+        relations: ['task', 'parent', 'parent.author'],
       });
 
       if (fullComment) {
