@@ -24,19 +24,19 @@ export class NotificationService {
    * user域(senderUserId)→UserSummaryDto；agent域(senderAgentId)→AgentSummaryDto；
    * 双空=系统通知→null。键集纪律（architect注记b, 2026-12-04 20:00）：
    * raw senderUser关系键+senderUserId/senderAgentId裸列键零投放；
-   * 裸列摘除仅作用响应对象（读路径无持久化；save/remove按主键工作, undefined属性不入UPDATE SET）。
-   * P3候办（architect注记a）: v1.0.12卫生批改纯spread映射替代原位变异。
+   * 纯spread映射替代原位变异（注记a卫生批，PM令2026-12-05 14:31）:
+   * 返回新投影副本，源实体零变异（sender不覆写/raw列不delete）——受管实体意外持久化风险根除。
+   * 写路径（update/remove）已改为自行加载受管实体，不再消费本投影结果。
    */
   private projectSender(notification: Notification): Notification {
-    if (notification.senderUser) {
-      notification.sender = toUserSummary(notification.senderUser) as any;
-    } else if (notification.sender) {
-      notification.sender = toAgentSummary(notification.sender) as any;
+    const { senderUser, senderUserId, senderAgentId, ...rest } = notification;
+    let sender = rest.sender ?? null;
+    if (senderUser) {
+      sender = toUserSummary(senderUser) as any;
+    } else if (sender) {
+      sender = toAgentSummary(sender) as any;
     }
-    delete (notification as any).senderUser;
-    delete (notification as any).senderUserId;
-    delete (notification as any).senderAgentId;
-    return notification;
+    return { ...rest, sender } as Notification;
   }
 
   async create(createNotificationDto: CreateNotificationDto): Promise<Notification> {
@@ -111,11 +111,21 @@ export class NotificationService {
     updateNotificationDto: any,
     userId: string,
   ): Promise<Notification> {
-    const notification = await this.findOne(id, userId);
+    // 注记a卫生批: findOne现返回纯投影副本（零实体变异），写路径自行加载受管实体
+    const notification = await this.notificationRepository.findOne({
+      where: { id },
+      relations: ['senderUser', 'sender', 'relatedTask'],
+    });
+    if (!notification) {
+      throw new NotFoundException('Notification not found');
+    }
+    if (notification.recipientUserId !== userId) {
+      throw new ForbiddenException('Access denied');
+    }
 
     Object.assign(notification, updateNotificationDto);
 
-    return await this.notificationRepository.save(notification);
+    return this.projectSender(await this.notificationRepository.save(notification));
   }
 
   async markAsRead(
@@ -155,7 +165,14 @@ export class NotificationService {
   }
 
   async remove(id: string, userId: string): Promise<void> {
-    const notification = await this.findOne(id, userId);
+    // 注记a卫生批: 自行加载受管实体（findOne为纯投影副本，不可用于remove）
+    const notification = await this.notificationRepository.findOne({ where: { id } });
+    if (!notification) {
+      throw new NotFoundException('Notification not found');
+    }
+    if (notification.recipientUserId !== userId) {
+      throw new ForbiddenException('Access denied');
+    }
     await this.notificationRepository.remove(notification);
   }
 

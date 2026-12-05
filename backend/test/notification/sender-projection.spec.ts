@@ -136,4 +136,48 @@ describe('NotificationService sender projection (v1.0.11批①, V108-03六字段
     expect(Object.keys(detail.sender).sort()).toEqual([...USER_FIELDS].sort());
     expect(JSON.stringify(detail.sender)).not.toContain('tok_hash_secret');
   });
+
+  // 注记a卫生批（PM令2026-12-05 14:31）: 纯spread投影，源实体零变异锁
+  it('should_not_mutate_source_entity_on_list_projection_v1012_hygiene', async () => {
+    const row: any = { id: 'n7', senderUserId: userSender.id, senderAgentId: null, senderUser: userSender, sender: null };
+    qb.getMany.mockResolvedValue([row]);
+
+    await svc.findAll('u1', {} as any);
+    expect(row.sender).toBeNull();                    // 源实体sender未被覆写为user summary
+    expect(row.senderUserId).toBe(userSender.id);     // 源实体raw列未被delete
+    expect(row.senderUser).toBe(userSender);          // 源实体关系未被delete
+  });
+
+  it('should_not_mutate_source_entity_on_detail_projection_v1012_hygiene', async () => {
+    const row: any = { id: 'n8', recipientUserId: 'u1', senderUserId: null, senderAgentId: agentSender.id, senderUser: null, sender: agentSender };
+    notificationRepo.findOne.mockResolvedValue(row);
+
+    await svc.findOne('n8', 'u1');
+    expect(row.sender).toBe(agentSender);             // 源实体sender未被覆写为agent summary
+    expect(row.senderAgentId).toBe(agentSender.id);   // 源实体raw列未被delete
+    expect(row.senderUser).toBeNull();
+  });
+
+  it('should_self_fetch_managed_entity_for_update_and_project_response_v1012_hygiene', async () => {
+    const managed: any = { id: 'n9', recipientUserId: 'u1', isRead: false, senderUserId: null, senderAgentId: null, senderUser: null, sender: null };
+    notificationRepo.findOne.mockReset();
+    notificationRepo.findOne.mockResolvedValueOnce(managed);
+    (notificationRepo as any).save = jest.fn(async (e) => ({ ...e, isRead: true }));
+
+    const result = await svc.update('n9', { isRead: true }, 'u1');
+    expect(notificationRepo.findOne).toHaveBeenCalledWith({ where: { id: 'n9' }, relations: ['senderUser', 'sender', 'relatedTask'] });
+    expect(managed.isRead).toBe(true);                // 变异落在受管实体上
+    expect((result as any).senderUserId).toBeUndefined();  // 响应零raw键（update口径同详情）
+  });
+
+  it('should_self_fetch_managed_entity_for_remove_v1012_hygiene', async () => {
+    const managed: any = { id: 'n10', recipientUserId: 'u1', senderUserId: null, senderAgentId: null, senderUser: null, sender: null };
+    notificationRepo.findOne.mockReset();
+    notificationRepo.findOne.mockResolvedValueOnce(managed);
+    (notificationRepo as any).remove = jest.fn(async () => undefined);
+
+    await svc.remove('n10', 'u1');
+    expect(notificationRepo.findOne).toHaveBeenCalledWith({ where: { id: 'n10' } });
+    expect((notificationRepo as any).remove).toHaveBeenCalledWith(managed);
+  });
 });
