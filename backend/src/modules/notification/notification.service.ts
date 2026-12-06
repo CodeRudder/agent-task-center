@@ -5,7 +5,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, DeepPartial } from 'typeorm';
+import { Repository, DeepPartial, In } from 'typeorm';
 import { Notification, NotificationType } from './entities/notification.entity';
 import { CreateNotificationDto, QueryNotificationDto, PushNotificationDto } from './dto/notification.dto';
 import { User } from '../user/entities/user.entity';
@@ -171,8 +171,9 @@ export class NotificationService {
     userId: string,
   ): Promise<{ count: number }> {
     // Verify all notifications belong to the requesting user (定稿v2: 用户面)
+    // 同族修复(BUG-2026-12-06-01根因模式): In()谓词替代裸数组绑定
     const notifications = await this.notificationRepository.find({
-      where: { id: notificationIds as any },
+      where: { id: In(notificationIds) },
     });
 
     const invalidIds = notifications
@@ -186,7 +187,7 @@ export class NotificationService {
     }
 
     const result = await this.notificationRepository.update(
-      { id: notificationIds as any, isRead: false },
+      { id: In(notificationIds), isRead: false, recipientUserId: userId },
       { isRead: true, readAt: new Date() },
     );
 
@@ -217,9 +218,10 @@ export class NotificationService {
   }
 
   async removeMany(notificationIds: string[], userId: string): Promise<{ count: number }> {
-    // Verify all notifications belong to the agent
+    // BUG-2026-12-06-01(P1, QA矩阵实证22P02): uuid数组被误绑单参数——In()谓词修复；
+    // 归属过滤保留原语义（仅对"存在但非本人"抛403，不存在id静默忽略）
     const notifications = await this.notificationRepository.find({
-      where: { id: notificationIds as any },
+      where: { id: In(notificationIds) },
     });
 
     const invalidIds = notifications
@@ -233,7 +235,8 @@ export class NotificationService {
     }
 
     const result = await this.notificationRepository.delete({
-      id: notificationIds as any,
+      id: In(notificationIds),
+      recipientUserId: userId,
     });
 
     return { count: result.affected || 0 };
