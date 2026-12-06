@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+  BadRequestException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DeepPartial } from 'typeorm';
 import { Notification, NotificationType } from './entities/notification.entity';
@@ -7,6 +12,15 @@ import { User } from '../user/entities/user.entity';
 import { Agent } from '../agents/entities/agent.entity';
 import { toUserSummary } from '../user/dto/user-summary.dto';
 import { toAgentSummary } from '../agents/dto/agent-summary.dto';
+import { UserNotificationPreferences } from './entities/user-notification-preferences.entity';
+import {
+  NotificationPreferencesDto,
+  DEFAULT_NOTIFICATION_PREFERENCES,
+} from './dto/notification.dto';
+import {
+  NotificationStreamService,
+  NotificationInvalidationSignal,
+} from './notification-stream.service';
 
 @Injectable()
 export class NotificationService {
@@ -17,7 +31,31 @@ export class NotificationService {
     private readonly userRepository: Repository<User>,
     @InjectRepository(Agent)
     private readonly agentRepository: Repository<Agent>,
+    @InjectRepository(UserNotificationPreferences)
+    private readonly preferencesRepository: Repository<UserNotificationPreferences>,
+    private readonly streamService: NotificationStreamService,
   ) {}
+
+  /**
+   * v1.0.13 SSE批: 发布choke point（scope稿md5 aebbb9f8会签口径）
+   * 所有通知创建唯一落库通道：save后按谓词 recipientUserId≠null 定向推
+   * notification.created 纯失效信号 {id,type,createdAt}（零业务载荷，FE收到即refetch）。
+   * agent域收件(recipientAgentId)不推用户流。
+   */
+  private async persistAndPublish(
+    notification: DeepPartial<Notification>,
+  ): Promise<Notification> {
+    const saved = await this.notificationRepository.save(notification);
+    if (saved.recipientUserId) {
+      const signal: NotificationInvalidationSignal = {
+        id: saved.id,
+        type: saved.type,
+        createdAt: saved.createdAt,
+      };
+      this.streamService.publishToUser(saved.recipientUserId, signal);
+    }
+    return saved;
+  }
 
   /**
    * v1.0.11批①: sender投影 — V108-03六字段白名单同形出参（PM开工令2026-12-04）
@@ -48,7 +86,7 @@ export class NotificationService {
       senderAgentId: senderId ?? null,
     } as DeepPartial<Notification>;
     const notification = this.notificationRepository.create(payload);
-    return await this.notificationRepository.save(notification);
+    return await this.persistAndPublish(notification);
   }
 
   async findAll(
@@ -167,8 +205,10 @@ export class NotificationService {
   async remove(id: string, userId: string): Promise<void> {
     // 注记a卫生批: 自行加载受管实体（findOne为纯投影副本，不可用于remove）
     const notification = await this.notificationRepository.findOne({ where: { id } });
+    // v1.0.13 P3-01幂等口径（终裁2026-12-06，随SSE批统一204）:
+    // 不存在/已删除 → 静默返回（204），不抛404（防通知存在性探测）；RBAC 403语义保留
     if (!notification) {
-      throw new NotFoundException('Notification not found');
+      return;
     }
     if (notification.recipientUserId !== userId) {
       throw new ForbiddenException('Access denied');
@@ -214,7 +254,7 @@ export class NotificationService {
     } as DeepPartial<Notification>;
     const notification = this.notificationRepository.create(payload);
 
-    return await this.notificationRepository.save(notification);
+    return await this.persistAndPublish(notification);
   }
 
   async createTaskCreatedNotification(task: any): Promise<Notification> {
@@ -226,7 +266,7 @@ export class NotificationService {
       relatedTaskId: task.id,
     });
 
-    return await this.notificationRepository.save(notification);
+    return await this.persistAndPublish(notification);
   }
 
   async createTaskAssignedNotification(task: any): Promise<Notification | null> {
@@ -242,7 +282,7 @@ export class NotificationService {
       relatedTaskId: task.id,
     });
 
-    return await this.notificationRepository.save(notification);
+    return await this.persistAndPublish(notification);
   }
 
   async createTaskCompletedNotification(task: any): Promise<Notification | null> {
@@ -258,7 +298,7 @@ export class NotificationService {
       relatedTaskId: task.id,
     });
 
-    return await this.notificationRepository.save(notification);
+    return await this.persistAndPublish(notification);
   }
 
   async createCommentAddedNotification(comment: any): Promise<Notification | null> {
@@ -276,7 +316,7 @@ export class NotificationService {
       relatedCommentId: comment.id,
     });
 
-    return await this.notificationRepository.save(notification);
+    return await this.persistAndPublish(notification);
   }
 
   /**
@@ -299,7 +339,7 @@ export class NotificationService {
       relatedCommentId: comment.id,
     });
 
-    return await this.notificationRepository.save(notification);
+    return await this.persistAndPublish(notification);
   }
 
   /**
@@ -327,6 +367,40 @@ export class NotificationService {
       relatedCommentId: comment.id,
     });
 
-    return await this.notificationRepository.save(notification);
+    return await this.persistAndPublish(notification);
+  }
+
+  // ===== v1.0.13 偏好存侧（T1-2；管道不接=v1.0.14激活，终裁2026-12-06）=====
+
+  /**
+   * GET /notifications/preferences — 无行时返回默认（typePrefs全true+dnd.disabled），零seed
+   */
+  async getPreferences(userId: string): Promise<NotificationPreferencesDto> {
+    const row = await this.preferencesRepository.findOne({ where: { userId } });
+    if (!row) {
+      return DEFAULT_NOTIFICATION_PREFERENCES;
+    }
+    return { typePrefs: row.typePrefs, dnd: row.dnd };
+  }
+
+  /**
+   * PUT /notifications/preferences — 全量覆盖upsert（一用户一行）
+   * 校验细化（回执5条）：HH:mm由DTO正则；start==end此处→400（AC-P4）；
+   * 9键白名单/必填由全局ValidationPipe(forbidNonWhitelisted+required)兜底。
+   */
+  async updatePreferences(
+    userId: string,
+    prefs: NotificationPreferencesDto,
+  ): Promise<NotificationPreferencesDto> {
+    if (prefs.dnd.start === prefs.dnd.end) {
+      throw new BadRequestException('dnd.start must differ from dnd.end');
+    }
+    const existing = await this.preferencesRepository.findOne({ where: { userId } });
+    const row =
+      existing ?? this.preferencesRepository.create({ userId } as DeepPartial<UserNotificationPreferences>);
+    row.typePrefs = { ...prefs.typePrefs };
+    row.dnd = { ...prefs.dnd };
+    const saved = await this.preferencesRepository.save(row);
+    return { typePrefs: saved.typePrefs, dnd: saved.dnd };
   }
 }

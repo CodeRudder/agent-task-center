@@ -4,6 +4,8 @@ import { NotificationService } from '../../src/modules/notification/notification
 import { Notification } from '../../src/modules/notification/entities/notification.entity';
 import { User } from '../../src/modules/user/entities/user.entity';
 import { Agent, AgentStatus } from '../../src/modules/agents/entities/agent.entity';
+import { UserNotificationPreferences } from '../../src/modules/notification/entities/user-notification-preferences.entity';
+import { NotificationStreamService } from '../../src/modules/notification/notification-stream.service';
 
 /**
  * v1.0.11批①: notifications list/详情 sender投影锁（PM开工令2026-12-04 19:51）
@@ -48,6 +50,8 @@ describe('NotificationService sender projection (v1.0.11批①, V108-03六字段
         { provide: getRepositoryToken(Notification), useValue: notificationRepo },
         { provide: getRepositoryToken(User), useValue: {} },
         { provide: getRepositoryToken(Agent), useValue: {} },
+        { provide: getRepositoryToken(UserNotificationPreferences), useValue: {} },
+        NotificationStreamService,
       ],
     }).compile();
 
