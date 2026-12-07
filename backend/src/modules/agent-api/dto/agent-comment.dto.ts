@@ -1,5 +1,6 @@
 import {
   IsString,
+  IsNotEmpty,
   IsOptional,
   IsArray,
   ValidateNested,
@@ -23,6 +24,7 @@ export class MentionDto {
 export class CreateAgentCommentDto {
   @ApiProperty({ example: 'Completed code implementation, please review' })
   @IsString()
+  @IsNotEmpty()
   content: string;
 
   @ApiPropertyOptional({ type: [MentionDto] })
