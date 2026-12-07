@@ -3,6 +3,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsArray,
+  IsUUID,
   ValidateNested,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
@@ -33,6 +34,14 @@ export class CreateAgentCommentDto {
   @ValidateNested({ each: true })
   @Type(() => MentionDto)
   mentions?: MentionDto[];
+
+  // BUG-08契约对齐: 与用户面 CreateCommentDto.notifyUsers 同形(@IsUUID('4',{each}))，
+  // agent面允许指定额外通知对象；controller经spread透传进 CommentService.create。
+  @ApiPropertyOptional({ type: [String], example: ['3fa85f64-5717-4562-b3fc-2c963f66afa6'] })
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  notifyUsers?: string[];
 }
 
 export class QueryAgentCommentsDto {
