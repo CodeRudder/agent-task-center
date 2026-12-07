@@ -28,6 +28,20 @@ const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH']);
 const MAX_DECODE_ROUNDS = 2; // 防双层编码: decode loop bounded
 const MAX_DEPTH = 20; // traversal bound against pathological nesting
 
+/**
+ * POST/PUT/PATCH routes whose @Body is legitimately optional or absent
+ * (audit 2026-12-08 across all write routes). These are exempt from the
+ * BODY_REQUIRED gate — but their bodies (when present) are still XSS-scanned.
+ */
+export const BODY_OPTIONAL_ROUTES: RegExp[] = [
+  /\/notifications\/read-all$/, // POST read-all: no @Body declared
+  /\/notifications\/[^/]+\/read$/, // POST mark single read: no @Body declared
+  /\/agents\/[^/]+\/api-token$/, // token mint: optional { expiresInDays }
+  /\/agents\/[^/]+\/api-token\/regenerate$/, // token rotate: optional body
+  /\/agent\/tasks\/[^/]+\/start$/, // agent start-task: no @Body declared
+  /\/admin\/attachments\/orphans\/sweep$/, // sweeper: optional { dryRun }
+];
+
 const NAMED_ENTITIES: Record<string, string> = {
   lt: '<',
   gt: '>',
@@ -155,10 +169,29 @@ export class XssGuardMiddleware implements NestMiddleware {
 
     const contentType = (req.headers?.['content-type'] as string) ?? '';
     if (contentType.includes('multipart/form-data')) return next(); // upload boundary handled elsewhere
-    if (!contentType.includes('application/json')) return next(); // contract: JSON bodies only
 
     const body: unknown = req.body;
-    if (body === null || body === undefined || typeof body !== 'object') return next(); // scan needs an object body
+    const isObjectBody = body !== null && body !== undefined && typeof body === 'object';
+
+    if (!isObjectBody) {
+      // BODY_REQUIRED gate: an absent body previously reached the service layer
+      // as undefined and blew up as a 500 (BUG-2026-12-08-01, e.g. POST
+      // /tasks/:id/comments). Structured 400 instead, honoring the
+      // bodyless-route whitelist. Applies regardless of content-type: the
+      // endpoint requires a JSON body either way.
+      if (BODY_OPTIONAL_ROUTES.some((re) => re.test(req.path ?? ''))) return next();
+      throw new BadRequestException({
+        message: 'Request body is required (missing or non-object JSON body)',
+        error: {
+          code: 'BODY_REQUIRED',
+          message: '请求体缺失：该端点要求JSON请求体（details.path指示body域）',
+          details: { path: 'body' },
+        },
+      });
+    }
+
+    if (!contentType.includes('application/json')) return next(); // contract: XSS scan covers JSON bodies only
+    if (!isObjectBody) return next(); // scan needs an object body
 
     const hit = this.findXss(body, 'body', 0);
     if (hit) {

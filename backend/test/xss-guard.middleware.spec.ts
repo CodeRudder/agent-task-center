@@ -232,4 +232,73 @@ describe('XssGuardMiddleware (模式A reject, write-body scope)', () => {
       expectPass();
     });
   });
+  // ============ BUG-2026-12-08-01: 空body 400拒收（非500）+ bodyless白名单 ============
+
+  describe('BODY_REQUIRED gate (write methods, missing body -> 400 not 500)', () => {
+    const expectBodyRequired = () => {
+      expect(() => run()).toThrow(BadRequestException);
+      expect(next).not.toHaveBeenCalled();
+      try {
+        run();
+      } catch (e) {
+        const resp = (e as BadRequestException).getResponse() as any;
+        expect(resp.error.code).toBe('BODY_REQUIRED');
+        expect(resp.error.details.path).toBe('body');
+      }
+    };
+
+    it('should_400_BODY_REQUIRED_on_comments_route_with_empty_body (BUG-2026-12-08-01 regression lock)', () => {
+      req.path = '/api/v1/tasks/7c9e6679-7425-40de-944b-e07fc1f90ae7/comments';
+      req.body = undefined; // express.json() leaves body undefined for empty payloads
+      expectBodyRequired();
+    });
+    it('should_400_BODY_REQUIRED_on_null_body', () => {
+      req.path = '/api/v1/tasks/7c9e6679-7425-40de-944b-e07fc1f90ae7/comments';
+      req.body = null; // literal JSON null
+      expectBodyRequired();
+    });
+    it('should_400_BODY_REQUIRED_on_primitive_body', () => {
+      req.path = '/api/v1/tasks';
+      req.body = 'oops'; // literal JSON string
+      expectBodyRequired();
+    });
+    it('should_400_BODY_REQUIRED_on_missing_body_even_without_content_type_header', () => {
+      req.path = '/api/v1/tasks/7c9e6679-7425-40de-944b-e07fc1f90ae7/comments';
+      req.body = undefined;
+      req.headers = {}; // curl-style no content-type
+      expectBodyRequired();
+    });
+    it('should_pass_empty_object_body_through_to_validation_pipe', () => {
+      // {} is an object: DTO validators own the 400 (content @IsNotEmpty), not this gate
+      req.path = '/api/v1/tasks/7c9e6679-7425-40de-944b-e07fc1f90ae7/comments';
+      req.body = {};
+      expectPass();
+    });
+  });
+
+  describe('bodyless-route whitelist (BODY_REQUIRED gate exempt, XSS scan still on)', () => {
+    const uuid = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
+
+    it.each([
+      ['POST', `/api/v1/notifications/read-all`],
+      ['POST', `/api/v1/notifications/${uuid}/read`],
+      ['POST', `/api/v1/agents/${uuid}/api-token`],
+      ['POST', `/api/v1/agents/${uuid}/api-token/regenerate`],
+      ['POST', `/api/v1/agent/tasks/${uuid}/start`],
+      ['POST', `/api/v1/admin/attachments/orphans/sweep`],
+    ])('should_pass_missing_body_for_bodyless_route %s %s', (method: string, path: string) => {
+      req.method = method;
+      req.path = path;
+      req.body = undefined;
+      req.headers = {};
+      expectPass();
+    });
+
+    it('should_STILL_scan_whitelisted_route_body_for_xss (whitelist skips only the gate)', () => {
+      req.method = 'POST';
+      req.path = '/api/v1/notifications/read-all';
+      req.body = { extra: '<script>alert(1)</script>' };
+      expectReject('body.extra');
+    });
+  });
 });
