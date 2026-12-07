@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   BadRequestException,
 } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DeepPartial, In } from 'typeorm';
 import { Notification, NotificationType } from './entities/notification.entity';
@@ -24,6 +25,8 @@ import {
 
 @Injectable()
 export class NotificationService {
+  private readonly logger = new Logger(NotificationService.name);
+
   constructor(
     @InjectRepository(Notification)
     private readonly notificationRepository: Repository<Notification>,
@@ -45,6 +48,22 @@ export class NotificationService {
   private async persistAndPublish(
     notification: DeepPartial<Notification>,
   ): Promise<Notification> {
+    // v1.0.14 P1-recipient：防御断言（domain-normalization §2a，architect裁定a降级防御）
+    // recipientUserId必须∈users.id域(=JWT sub域)；跨域(agent UUID等)→drop+log，不落库不fan-out。
+    // 分层纪律：本断言=数据正确性防线(护全部写入点)；ADR-017 shouldCreate=用户偏好过滤，职责分离不叠加。
+    if (notification.recipientUserId) {
+      const recipient = await this.userRepository.findOne({
+        where: { id: notification.recipientUserId },
+        select: ['id'],
+      });
+      if (!recipient) {
+        this.logger.warn(
+          `RECIPIENT_DOMAIN_DROP: recipientUserId=${notification.recipientUserId} type=${String(notification.type)} 非users.id域，拒绝落库`,
+        );
+        // 防御分支（正常流不可达——mention路径已上游400）；类型收窄以null直穿调用链，v1.0.15议形化
+        return null as unknown as Notification;
+      }
+    }
     const saved = await this.notificationRepository.save(notification);
     if (saved.recipientUserId) {
       const signal: NotificationInvalidationSignal = {
