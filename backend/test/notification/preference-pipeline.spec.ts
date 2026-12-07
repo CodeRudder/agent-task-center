@@ -167,6 +167,20 @@ describe('NotificationService preference pipeline (v1.0.15 ADR-017 v1.2)', () =>
     expect(notificationRepo.save).toHaveBeenCalledTimes(10);
   });
 
+  it('should_not_bypass_type_switch_for_high_priority_types', async () => {
+    // 锁⑧（ADR v1.2八项口径）：高优type（@提及）开关关闭→同样不生成——高优豁免仅作用DND，不豁免type开关（§7显式声明）
+    preferencesRepo.findOne.mockResolvedValue({
+      userId: 'mentioned-1',
+      typePrefs: { ...allTruePrefs().typePrefs, comment_mention: false },
+      dnd: allTruePrefs().dnd,
+    });
+    const mention = { ...comment(), task: { id: 't1', title: 'T1', creatorId: 'creator-1' } };
+    const result = await svc.createCommentMentionNotification(mention, 'mentioned-1');
+    expect(result).toBeNull();
+    expect(notificationRepo.save).not.toHaveBeenCalled();
+    expect(streamPublish).not.toHaveBeenCalled();
+  });
+
   it('should_skip_when_comment_chain_preconditions_missing_creator', async () => {
     // 评论链既有跳过语义保留：creatorId缺失→方法内守卫null（非偏好过滤路径）
     const result = await svc.createCommentAddedNotification({
