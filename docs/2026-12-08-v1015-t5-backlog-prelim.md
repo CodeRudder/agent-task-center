@@ -75,7 +75,11 @@
 | `notification/notification.service.ts:309` | createCommentAddedNotification: 无task.creatorId | 同上 |
 | `notification/notification.service.ts:360` | 回复通知: 自评自复不发 | 同上 |
 
-⚠️ **实施动作**: 逐个审计4个create*调用点是否已判null；建议统一"返回null=跳过，调用方void忽略"契约并加注释；或改返回`{skipped:true}`明确语义。
+✅ **审计已完成（2026-12-08 04:35，只读）**:
+- `createCommentAddedNotification`←comment.service.ts:121：调用方三重前置守卫（fullComment/task真值+creatorId≠userId预滤），方法内再防御——契约安全✅
+- `createCommentReplyNotification`←comment.service.ts:139：调用方预检(parentId&&parent)+外层try/catch（通知失败不影响评论创建）✅
+- **新发现①**：`createTaskAssignedNotification`/`createTaskCompletedNotification`零生产调用方（连spec都无引用）=**死代码**，v1.0.15可顺带删除
+- **新发现②（给architect）**：task模块对notification零引用→task生命周期通知生产者整体缺失；ADR-017管道接入后choke point当前只守评论类生产者，未来task事件接线复用persistAndPublish即可（ADR无需变更）
 
 ### C类·映射器防御null（合法，低优先）— 2处
 - `agents/dto/agent-summary.dto.ts:28`、`user/dto/user-summary.dto.ts:28`: 映射器守卫，确认调用方有filter(Boolean)兜底。
