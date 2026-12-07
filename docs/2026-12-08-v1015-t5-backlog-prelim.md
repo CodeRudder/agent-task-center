@@ -101,3 +101,70 @@
 4. T5债3条验收口径已定（各自单测+门禁v3链复用，R系基线=12-07 QA报告94381e0b）——本预研方案与该口径对齐无冲突
 
 — Dev1, 2026-12-08 04:20（预研完成，分支已推送origin）
+
+
+---
+
+# 增补（PM 04:10令②）: BE管道typePrefs过滤接入方案预研（最高优先级，04:50）
+
+## 代码实证（基线a9ec4b0，锚点全核）
+| 锚点 | 实证 | 结论 |
+|---|---|---|
+| 写入口 | `persistAndPublish(notification)` L45，全部create*唯一落库通道 | 挂点成立，检查须在`save`**之前**（不落库语义） |
+| 收件域 | `recipientUserId XOR recipientAgentId`（CK约束） | 偏好过滤**仅挂recipientUserId路径**；agent域无偏好语义（且SSE本就不推用户流） |
+| 枚举对齐 | NotificationType 9值 ↔ TypePrefsDto 9键 **1:1** | 直接索引，零映射层 |
+| 偏好读取 | 本service已注入preferencesRepository + `getPreferences(userId)`（无行返回默认全true） | shouldCreate直接复用，默认放行语义同源自洽 |
+| PUT锚点 | `updatePreferences` upsert（L400+），校验完备 | 直写缓存插入点明确 |
+| Redis模式 | `@InjectRedis() redis: Redis \| null` 可选注入+异常静默降级DB（api-token.service:48-51成熟模式） | 可复制，NotificationModule按需补RedisModule import |
+
+## 接入设计（最小diff）
+1. **谓词** `private async shouldCreate(userId: string, type: NotificationType): Promise<boolean>`
+   - Redis GET `notif:prefs:{userId}` → hit: 解析jsonb取`typePrefs[type]`
+   - miss: `getPreferences(userId)`（默认全true语义）→ SETEX 300回填 → 返回
+   - Redis异常: try/catch静默回源DB（可用性>性能，ADR§3口径）
+2. **挂点** persistAndPublish头部插入：
+   ```ts
+   const userId = (notification as Notification).recipientUserId;
+   if (userId && !(await this.shouldCreate(userId, (notification as Notification).type))) {
+     return null; // 不生成不落库不计角标（ADR-017§1）
+   }
+   ```
+   返回类型 `Promise<Notification>` → `Promise<Notification | null>`；下游4个create*调用方**已审计null-safe**（04:35 B类审计，try/catch+void语义）✅
+3. **PUT直写** updatePreferences save成功后 SETEX同key同序列化——**单一serialize helper**保证读写口径一致（会签承诺①）；DND不进BE判断（ADR§4终裁）
+4. **缓存失效边** 偏好行级联删除（user删除）→ DEL cache key（实施时核对user删除路径）
+
+## 回归锁六项→单测映射（门禁v3链，R系基线94381e0b口径）
+| ADR锁 | 用例 |
+|---|---|
+| ①开关false | persistAndPublish返回null+repo.save零调用+DB无行 |
+| ②无行默认放行 | getPreferences默认路径→通知创建成功 |
+| ③PUT直写即时 | PUT后shouldCreate走缓存（断言prefsRepo.findOne零调用） |
+| ④Redis down | throw→静默回源DB→通知创建成功（不阻塞） |
+| ⑤正交性 | FE type筛选param与BE生成过滤正交E2E（修订§5版） |
+| ⑥风暴命中 | 批量N条create→同user偏好DB查询仅1次（缓存效率断言） |
+
+## 工作量与风险
+- 工作量: **S-M**（service谓词+挂点+PUT直写≈1文件改动；六项单测为主）≈ 0.5-1d含QA交接
+- 风险: ①返回类型变更的编译期下游检查——已核4调用方null-safe；②agent域/系统通知（双空sender）不入偏好判断——与SSE口径一致；③`agent域收件`未来若需偏好，另册ADR（现无场景）
+
+---
+
+# 增补（PM 04:10令①）: task通知生产者缺失——细节与严重度（04:50）
+
+## 细节
+- `createTaskAssignedNotification`(L275)/`createTaskCompletedNotification`(L291)：**零生产调用方**（src全扫，含spec零引用）=死代码
+- `createTaskCreatedNotification`(L263)同样无生产调用方（仅有定义）
+- tasks模块对NotificationService/notificationRepository**零引用**→task全生命周期（created/assigned/completed）无通知产出
+- 当前通知生产者仅评论链（comment.service:121/129/139三处）+push API（agent域）
+
+## 严重度判定：非缺陷（无回归），属产品功能缺口
+- **无用户可感知损失**：该通知链从未存在，现状基线无变化——bug口径不成立
+- **但v1.0.15后升级为UI不一致问题**：偏好面9键开关中3个task键（task_created/assigned/completed）将成为"无效开关"（关→无通知可关；开→亦无通知）——用户可感知的开关失灵观感
+- ADR-017不受影响（管道语义与生产者数量正交，未来接线天然走persistAndPublish入管）
+
+## 范围选项（候PM/architect裁）
+- **选项A（S，推荐入v1.0.15）**：删除3个死代码方法+偏好面task键标注"预留/暂无此类通知"（FE文案级）——消除无效开关观感，成本最小
+- **选项B（M，可顺延）**：task事件接线producer（created/assigned/completed三事件挂task.service写路径，复用persistAndPublish天然入管道+偏好过滤）——功能补全，含单测约1d
+- 不建议：维持现状不动（v1.0.15上线后3键无效观感与AC-P2"关type从源头消失"承诺冲突观感）
+
+— dev1 04:50
