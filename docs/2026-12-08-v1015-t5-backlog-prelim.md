@@ -38,6 +38,22 @@
 
 ---
 
+## 债项2.5: node_modules（第三债项，已据PM提案2026-12-08-v1015-scope-pm-proposal补齐）
+
+### 现状（代码实证）
+| 位置 | 现状 | 问题 |
+|---|---|---|
+| `frontend/` | **无 `.dockerignore`** | `Dockerfile:11 COPY . .` → 每次构建上下文含 457MB node_modules（另有dist/测试产物堆积） |
+| `backend/.dockerignore` | 已存在且正确排除 node_modules ✅ | 前后端卫生不对齐 |
+
+### 目标方案
+1. 新增 `frontend/.dockerignore`（对齐backend口径：node_modules/dist/coverage/*.log/.git/test产物）
+2. 收益：FE构建上下文从~500MB级降至~50MB级，构建提速+缓存命中改善
+3. 验证：`docker build` 前后对比 `Sending build context` 体积；镜像digest不变性核对（层内容不受影响）
+4. 工作量: XS（半小时含验证）
+
+---
+
 ## 债项2: return null防御分支清单化
 
 全后端扫描 `return null`（非spec）共 **17处 / 7文件**，分类如下：
@@ -74,9 +90,10 @@
 
 ---
 
-## 待PM/架构确认
-1. PM口径"T5三债项"仅列明2项（分页化+null清单），**第三债项具体指什么？**（猜测候选：前端slice假分页兜底清理 / 旧版getUsers死代码删除，请裁决）
-2. getUsers分页化属于**破坏性API变更**：是否纳入v1.0.15窗口，还是跟随大版本？
-3. B类通知null若审计发现真实缺陷，按bug流程单独开单还是随v1.0.15一并修？
+## 待PM/架构确认（启动会输入）
+1. ~~第三债项是什么~~ → **已确认=T5工程债3条（pageSize/node_modules/return-null形化，PM提案503dfbce终裁口径）**，本文档三条全覆盖
+2. getUsers分页化属于**破坏性API变更**（`User[]`→`UserListResponseDto`）：是否纳入v1.0.15窗口，还是跟随大版本？前端`getUsersPaged`映射层已兼容新结构，风险可控
+3. B类通知null若调用方审计发现真实缺陷，按bug流程单独开单还是随v1.0.15一并修？
+4. T5债3条验收口径已定（各自单测+门禁v3链复用，R系基线=12-07 QA报告94381e0b）——本预研方案与该口径对齐无冲突
 
-— Dev1, 2026-12-08
+— Dev1, 2026-12-08 04:20（预研完成，分支已推送origin）
