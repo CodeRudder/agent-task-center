@@ -28,6 +28,14 @@ describe('Task DTO validation (P2 progress field contract)', () => {
     expect(errors.some((e) => e.property === 'progress')).toBe(true);
   });
 
+  it('should_reject_string_progress_on_create', async () => {
+    // P2 regression: no implicit coercion — progress:"50" must NOT pass @IsInt.
+    // Pipe-level enforcement is pinned in test/task-progress.pipe.spec.ts.
+    const dto = plainToInstance(CreateTaskDto, { ...validBase, progress: '50' });
+    const errors = await validate(dto);
+    expect(errors.some((e) => e.property === 'progress')).toBe(true);
+  });
+
   it('should_allow_omitting_progress_on_create', async () => {
     const dto = plainToInstance(CreateTaskDto, { ...validBase });
     const errors = await validate(dto);

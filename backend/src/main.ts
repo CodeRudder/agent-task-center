@@ -36,7 +36,14 @@ async function bootstrap() {
       // Numeric/boolean query params must carry explicit @Type(() => Number) /
       // bool-@Transform in their DTOs (implicit conversion stringified object
       // payloads BEFORE validation, letting "[object Object]" reach storage).
-
+      //
+      // P2 progress regression guard: the flag is pinned EXPLICITLY (not left
+      // to the class-transformer default). The deployed v1.1.2 image ran with
+      // enableImplicitConversion:true and silently coerced progress:"50" -> 50
+      // past @IsInt. Any future transformOptions edit must keep this false.
+      transformOptions: {
+        enableImplicitConversion: false,
+      },
     }),
   );
 
