@@ -110,6 +110,22 @@ describe('Defect B + QA regression matrix (R8-R10, v105 report)', () => {
     expect(JSON.stringify(errors.map((e) => e.constraints))).toContain('VERSION_MISSING');
   });
 
+  it('R10: should_report_VERSION_MISSING_when_expectedVersion_is_string', async () => {
+    // P2 progress fix companion: expectedVersion:"7" must NOT be coerced to 7
+    // (implicit conversion pinned OFF in main.ts) — string version = 400.
+    const dto = plainToInstance(UpdateTaskDto, { title: 'x', progress: 50, expectedVersion: '7' });
+    const errors = await validate(dto);
+    expect(errors.some((e) => e.property === 'expectedVersion')).toBe(true);
+    expect(JSON.stringify(errors.map((e) => e.constraints))).toContain('VERSION_MISSING');
+  });
+
+  it('R10: should_report_VERSION_MISSING_when_expectedVersion_absent_with_progress_payload', async () => {
+    // §3.2: progress-only PATCH still requires expectedVersion.
+    const dto = plainToInstance(UpdateTaskDto, { progress: 50 });
+    const errors = await validate(dto);
+    expect(JSON.stringify(errors.map((e) => e.constraints))).toContain('VERSION_MISSING');
+  });
+
   it('matrix: should_reject_whitespace_only_title_after_trim', async () => {
     const dto = plainToInstance(UpdateTaskDto, { expectedVersion: 1, title: '    ' });
     const errors = await validate(dto);
