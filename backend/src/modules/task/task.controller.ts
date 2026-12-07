@@ -20,6 +20,7 @@ import {
 } from "@nestjs/swagger";
 import { TaskService } from "./services/task.service";
 import { CommentService } from "../comment/comment.service";
+import { CreateTaskCommentDto } from "../comment/dto/create-task-comment.dto";
 import {
   CreateTaskDto,
   UpdateTaskDto,
@@ -236,7 +237,9 @@ export class TaskController {
   @ApiOperation({ summary: 'Create a comment for a task' })
   async createComment(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
-    @Body() createCommentDto: any,
+    // BUG-01/BUG-07: typed DTO required — metatype `any` made the global
+    // ValidationPipe skip validation entirely ({} -> 500, "" -> 201 persisted).
+    @Body() createCommentDto: CreateTaskCommentDto,
     @Request() req: any,
   ) {
     return this.commentService.create({ id: req.user.id, role: req.user.role }, {

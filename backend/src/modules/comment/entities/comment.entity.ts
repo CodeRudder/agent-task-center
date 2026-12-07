@@ -35,6 +35,9 @@ export class Comment {
   @Column({ name: 'author_id' })
   authorId: string;
 
+  // BUG-08: DB侧FK已由 1796684409434-Bug08RelaxCommentsAuthorFk 放宽（agent面评论
+  // authorId=agentId 为一等身份，与tasks.assignee/notifications.recipient同语义）。
+  // 注意：此关系仅用于读面LEFT JOIN投影；勿据 migration:generate 差异回填FK（schema以迁移文件为准）。
   @ManyToOne(() => User)
   @JoinColumn({ name: 'author_id' })
   author: User;

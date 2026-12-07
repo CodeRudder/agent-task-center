@@ -46,6 +46,8 @@ describe('BUG-V106-03 e2e: full pipeline penetration (title object payload)', ()
         whitelist: true,
         forbidNonWhitelisted: true,
         transform: true,
+        // keep in sync with src/main.ts (P2 progress guard: explicit pin)
+        transformOptions: { enableImplicitConversion: false },
       }),
     );
     await app.init();

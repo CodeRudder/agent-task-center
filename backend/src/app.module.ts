@@ -33,7 +33,7 @@ import { TemplatesModule } from './modules/templates/templates.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { TransformInterceptor } from './common/interceptors/transform.interceptor';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard';
-import { XssFilterMiddleware } from './common/middleware/xss-filter.middleware';
+import { XssGuardMiddleware } from './common/middleware/xss-guard.middleware';
 import { AppController } from './app.controller';
 
 // Config
@@ -139,6 +139,6 @@ import { jwtConfig } from './config/jwt.config';
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer.apply(XssFilterMiddleware).forRoutes('*');
+    consumer.apply(XssGuardMiddleware).forRoutes('*');
   }
 }
