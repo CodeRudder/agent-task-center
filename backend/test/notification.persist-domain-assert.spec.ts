@@ -25,7 +25,8 @@ describe('NotificationService persistAndPublish domain assertion (v1.0.14 P1)', 
         { provide: getRepositoryToken(Notification), useValue: notificationRepo },
         { provide: getRepositoryToken(User), useValue: userRepo },
         { provide: getRepositoryToken(Agent), useValue: {} },
-        { provide: getRepositoryToken(UserNotificationPreferences), useValue: {} },
+        // v1.0.15合流(fa12286)：合法域recipient现经shouldCreate偏好过滤——补findOne默认null=DEFAULT prefs放行
+        { provide: getRepositoryToken(UserNotificationPreferences), useValue: { findOne: jest.fn().mockResolvedValue(null) } },
         { provide: NotificationStreamService, useValue: streamSvc },
       ],
     }).compile();

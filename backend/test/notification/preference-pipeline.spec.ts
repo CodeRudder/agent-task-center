@@ -39,7 +39,8 @@ describe('NotificationService preference pipeline (v1.0.15 ADR-017 v1.2)', () =>
       providers: [
         NotificationService,
         { provide: getRepositoryToken(Notification), useValue: notificationRepo },
-        { provide: getRepositoryToken(User), useValue: {} },
+        // v1.0.15合流(fa12286)：v1.0.14域断言先行——合法域recipient放行至shouldCreate
+        { provide: getRepositoryToken(User), useValue: { findOne: jest.fn().mockResolvedValue({ id: 'u-1' }) } },
         { provide: getRepositoryToken(Agent), useValue: {} },
         { provide: getRepositoryToken(UserNotificationPreferences), useValue: preferencesRepo },
         { provide: NotificationStreamService, useValue: { publishToUser: streamPublish } },
