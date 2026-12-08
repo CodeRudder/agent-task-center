@@ -47,6 +47,24 @@ export class Bug2026120901TaskStatus3State1796763200000 implements MigrationInte
     //    "cannot alter type of a column used by a view or rule"），2索引随删
     await queryRunner.query(`DROP MATERIALIZED VIEW IF EXISTS task_stats_view`);
 
+    // 0.1) 残余依赖探测（PM裁决05:27）：DROP后确认tasks再无视图/物化视图依赖，
+    //      有残余则fail-loud并点名对象，避免ALTER TYPE opaque报错round3
+    const residual: Array<{ relname: string; relkind: string }> = await queryRunner.query(`
+      SELECT DISTINCT c.relname, c.relkind
+      FROM pg_depend d
+      JOIN pg_rewrite r ON d.objid = r.oid
+      JOIN pg_class c ON c.oid = r.ev_class
+      WHERE d.refobjid = 'tasks'::regclass
+        AND c.relkind IN ('v', 'm')
+    `);
+    if (residual.length > 0) {
+      throw new Error(
+        `BUG-2026-12-09-01: residual view dependencies on tasks block ALTER TYPE: ` +
+          residual.map((r) => `${r.relname}(${r.relkind})`).join(', ') +
+          ` — 处置后再重跑迁移`,
+      );
+    }
+
     // 1) 新三态类型
     await queryRunner.query(
       `CREATE TYPE tasks_status_enum_v5 AS ENUM ('todo', 'in_progress', 'completed')`,
@@ -121,5 +139,43 @@ export class Bug2026120901TaskStatus3State1796763200000 implements MigrationInte
     `);
     await queryRunner.query(`DROP TYPE tasks_status_enum_v5`);
     await queryRunner.query(`ALTER TYPE tasks_status_enum_v4 RENAME TO tasks_status_enum`);
+
+    // best-effort重建V4版物化视图（PM裁决05:27: 保回滚保真，定义=V3.0.0 archive原件；
+    // 须在类型换回V4后执行——V4字面量依赖旧枚举）。注意：up()中completed行在down()
+    // 已映射回'done'，视图统计口径与迁移前一致
+    await queryRunner.query(`
+      CREATE MATERIALIZED VIEW IF NOT EXISTS task_stats_view AS
+      SELECT
+        DATE(created_at) as date,
+        COUNT(*) as total_tasks,
+        COUNT(*) FILTER (WHERE status = 'todo') as pending_tasks,
+        COUNT(*) FILTER (WHERE status = 'in_progress') as in_progress_tasks,
+        COUNT(*) FILTER (WHERE status = 'done') as completed_tasks,
+        COUNT(*) FILTER (WHERE status IN ('review','done')) as accepted_tasks,
+        COUNT(*) FILTER (WHERE status = 'blocked') as rejected_tasks,
+        COUNT(*) FILTER (
+          WHERE status NOT IN ('done', 'blocked')
+            AND due_date < NOW()
+        ) as overdue_tasks,
+        COUNT(*) FILTER (WHERE priority = 'low') as low_priority_tasks,
+        COUNT(*) FILTER (WHERE priority = 'medium') as medium_priority_tasks,
+        COUNT(*) FILTER (WHERE priority = 'high') as high_priority_tasks,
+        COUNT(*) FILTER (WHERE priority = 'urgent') as urgent_priority_tasks,
+        ROUND(
+          COUNT(*) FILTER (WHERE status = 'done')::DECIMAL /
+          NULLIF(COUNT(*), 0) * 100,
+          2
+        ) as completion_rate
+      FROM tasks
+      WHERE deleted_at IS NULL
+        AND parent_id IS NULL
+      GROUP BY DATE(created_at)
+    `);
+    await queryRunner.query(
+      `CREATE UNIQUE INDEX IF NOT EXISTS idx_task_stats_view_date ON task_stats_view(date)`,
+    );
+    await queryRunner.query(
+      `CREATE INDEX IF NOT EXISTS idx_task_stats_view_date_desc ON task_stats_view(date DESC)`,
+    );
   }
 }
