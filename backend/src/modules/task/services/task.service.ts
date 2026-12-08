@@ -276,9 +276,16 @@ export class TaskService {
       task.progress = progress;
 
       // Auto-update status based on progress
+      // BUG-2026-12-09-01 P3: 自动完成/回退同步维护completedAt（与/status流转同一不变量）
       if (progress === 100) {
+        if (task.status !== TaskStatus.COMPLETED) {
+          task.completedAt = new Date();
+        }
         task.status = TaskStatus.COMPLETED;
       } else if (progress > 0) {
+        if (task.status === TaskStatus.COMPLETED) {
+          task.completedAt = null;
+        }
         task.status = TaskStatus.IN_PROGRESS;
       }
 
@@ -374,6 +381,13 @@ export class TaskService {
 
       // 5. 更新任务状态
       task.status = newStatus;
+      // BUG-2026-12-09-01 P3: 进入completed钉completedAt；离开completed清空（不变量：
+      // completed_at非空 ⇔ status=completed，迁移回填行除外）
+      if (newStatus === TaskStatus.COMPLETED && oldStatus !== TaskStatus.COMPLETED) {
+        task.completedAt = new Date();
+      } else if (oldStatus === TaskStatus.COMPLETED && newStatus !== TaskStatus.COMPLETED) {
+        task.completedAt = null;
+      }
 
       // 6. 保存到数据库
       await manager.save(task);

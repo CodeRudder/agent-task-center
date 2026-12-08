@@ -82,6 +82,13 @@ export class Task {
   @Column({ name: 'due_date', type: 'timestamp', nullable: true })
   dueDate: Date | null;
 
+  // BUG-2026-12-09-01 P3 (PM 06:00裁决): 进入completed态的完成时间钉点
+  // （FE BUG-05 completed灰字完成时间数据源）。写点：/status流转入completed、
+  // updateProgress进度=100自动完成；离开completed态（updateProgress回退）清空。
+  // 历史迁移行（原done）审计表无completed流转记录，completed_at为null=已知限制。
+  @Column({ name: 'completed_at', type: 'timestamp', nullable: true })
+  completedAt: Date | null;
+
   @Column({ name: 'assignee_id', nullable: true })
   assigneeId: string | null;
 
