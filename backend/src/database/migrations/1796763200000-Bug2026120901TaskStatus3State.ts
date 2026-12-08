@@ -22,8 +22,13 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * 单迁移单事务原子完成；CASE的ELSE分支透传todo/in_progress，
  * 若出现'blocked'存量行会在转换时显式报错（预期0行，fail-loud安全网）。
  *
+ * 补丁记录（2026-12-09 05:13，ops重建实测PG 42804）：tasks.status带旧枚举DEFAULT
+ * （'todo'::tasks_status_enum）阻断ALTER TYPE自动cast——补两步：ALTER前DROP DEFAULT、
+ * RENAME后SET DEFAULT（task_status_histories两列无默认，ops已核实不涉）。
+ *
  * ⚠️ 含migration需执行：部署单必须包含 migration:run 步骤（BUG-08教训，
- * b27acee glob加固已含于v5.3-p4+镜像）。
+ * b27acee glob加固已含于v5.3-p4+镜像；宿主ts-node直跑会双glob重复解析，
+ * migration:run须在容器dist布局执行）。
  */
 export class Bug2026120901TaskStatus3State1796763200000 implements MigrationInterface {
   name = 'Bug2026120901TaskStatus3State1796763200000';
@@ -34,7 +39,9 @@ export class Bug2026120901TaskStatus3State1796763200000 implements MigrationInte
       `CREATE TYPE tasks_status_enum_v5 AS ENUM ('todo', 'in_progress', 'completed')`,
     );
 
-    // 2) tasks.status: CASE映射 + 换列一步完成
+    // 2) tasks.status: 先卸DEFAULT（旧枚举默认'todo'::tasks_status_enum阻断ALTER TYPE自动cast，
+    //    PG 42804——ops 05:11重建实测），再CASE映射+换列一步完成
+    await queryRunner.query(`ALTER TABLE tasks ALTER COLUMN status DROP DEFAULT`);
     await queryRunner.query(`
       ALTER TABLE tasks ALTER COLUMN status TYPE tasks_status_enum_v5
       USING (CASE status::text
@@ -65,6 +72,11 @@ export class Bug2026120901TaskStatus3State1796763200000 implements MigrationInte
     // 4) 换正名
     await queryRunner.query(`DROP TYPE tasks_status_enum`);
     await queryRunner.query(`ALTER TYPE tasks_status_enum_v5 RENAME TO tasks_status_enum`);
+
+    // 5) 复位DEFAULT（type已换正名，entity default: TaskStatus.TODO契约保持）
+    await queryRunner.query(
+      `ALTER TABLE tasks ALTER COLUMN status SET DEFAULT 'todo'::tasks_status_enum`,
+    );
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
