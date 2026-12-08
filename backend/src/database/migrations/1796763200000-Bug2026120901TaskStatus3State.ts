@@ -26,6 +26,14 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  * （'todo'::tasks_status_enum）阻断ALTER TYPE自动cast——补两步：ALTER前DROP DEFAULT、
  * RENAME后SET DEFAULT（task_status_histories两列无默认，ops已核实不涉）。
  *
+ * 补丁round2（2026-12-09 05:27，ops重建实测"cannot alter type of a column used by a
+ * view or rule"）：物化视图task_stats_view（V3.0.0 archive迁移遗留）依赖tasks.status，
+ * 定义硬编码V4字面量（done/review/blocked FILTER）——依赖探测实证：live代码零引用
+ * （statistics走应用层聚合），TEST/PROD两库均仅此一个tasks依赖视图，枚举类型列仅
+ * tasks.status+histories.old/new_status三处、tasks无rules。处置：迁移内直接
+ * DROP MATERIALIZED VIEW IF EXISTS（2索引随之自动删除），statistics口径由
+ * statistics.service.ts应用层承担（本commit e7828d0已三态化）。
+ *
  * ⚠️ 含migration需执行：部署单必须包含 migration:run 步骤（BUG-08教训，
  * b27acee glob加固已含于v5.3-p4+镜像；宿主ts-node直跑会双glob重复解析，
  * migration:run须在容器dist布局执行）。
@@ -34,6 +42,11 @@ export class Bug2026120901TaskStatus3State1796763200000 implements MigrationInte
   name = 'Bug2026120901TaskStatus3State1796763200000';
 
   public async up(queryRunner: QueryRunner): Promise<void> {
+    // 0) 清除依赖对象：物化视图task_stats_view硬编码V4状态字面量且live代码零引用
+    //    （依赖探测05:27：tasks仅此一个依赖视图；不先DROP则ALTER TYPE报
+    //    "cannot alter type of a column used by a view or rule"），2索引随删
+    await queryRunner.query(`DROP MATERIALIZED VIEW IF EXISTS task_stats_view`);
+
     // 1) 新三态类型
     await queryRunner.query(
       `CREATE TYPE tasks_status_enum_v5 AS ENUM ('todo', 'in_progress', 'completed')`,
