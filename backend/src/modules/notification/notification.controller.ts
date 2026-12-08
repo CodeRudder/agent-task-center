@@ -14,6 +14,8 @@ import {
   Sse,
   HttpCode,
   HttpStatus,
+  Header,
+  BadRequestException,
 } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { Observable } from 'rxjs';
@@ -46,6 +48,7 @@ export class NotificationController {
    * - SSE路由置于:路由之前声明（防参数吞并）
    */
   @Sse('stream')
+  @Header('X-Accel-Buffering', 'no')
   @ApiOperation({ summary: 'Notification stream (SSE, fetch-stream auth)' })
   @ApiResponse({ status: 200, description: 'text/event-stream: notification.created | heartbeat' })
   stream(@Request() req: any): Observable<MessageEvent> {
@@ -190,10 +193,15 @@ export class NotificationController {
   @ApiOperation({ summary: 'Delete multiple notifications' })
   @ApiResponse({ status: 200, description: 'Notifications deleted successfully' })
   async removeMany(
-    @Body() body: { notificationIds: string[] },
+    @Body() body: { notificationIds?: string[] },
     @Request() req: any,
   ): Promise<{ count: number }> {
-    return this.notificationService.removeMany(body.notificationIds, req.user.id);
+    // v1.0.14收尾批债②：空body/空数组→400（QA债②实证DELETE /notifications/空id+尾斜杠命中本路由→原TypeError 500）
+    const ids = body?.notificationIds;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      throw new BadRequestException('notificationIds (non-empty array) is required');
+    }
+    return this.notificationService.removeMany(ids, req.user.id);
   }
 
   @Delete(':id')

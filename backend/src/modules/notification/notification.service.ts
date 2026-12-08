@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   BadRequestException,
   Optional,
+  Logger,
 } from "@nestjs/common";
 import { InjectRedis } from "@nestjs-modules/ioredis";
 import Redis from "ioredis";
@@ -32,6 +33,8 @@ import {
 
 @Injectable()
 export class NotificationService {
+  private readonly logger = new Logger(NotificationService.name);
+
   constructor(
     @InjectRepository(Notification)
     private readonly notificationRepository: Repository<Notification>,
@@ -127,6 +130,24 @@ export class NotificationService {
   private async persistAndPublish(
     notification: DeepPartial<Notification>,
   ): Promise<Notification | null> {
+    // 第一道守卫：v1.0.14 P1-recipient域断言（domain-normalization §2a，architect裁定a降级防御）
+    // recipientUserId必须∈users.id域(=JWT sub域)；跨域(agent UUID等)→drop+log，不落库不fan-out。
+    // 分层纪律：本断言=数据正确性防线(护全部写入点)；ADR-017 shouldCreate=用户偏好过滤，职责分离不叠加。
+    // 有序纪律（预案fa12286）：域断言先行，跨域recipient不消耗偏好缓存读。
+    if (notification.recipientUserId) {
+      const recipient = await this.userRepository.findOne({
+        where: { id: notification.recipientUserId },
+        select: ['id'],
+      });
+      if (!recipient) {
+        this.logger.warn(
+          `RECIPIENT_DOMAIN_DROP: recipientUserId=${notification.recipientUserId} type=${String(notification.type)} 非users.id域，拒绝落库`,
+        );
+        // 防御分支（正常流不可达——mention路径已上游400）；管道返回类型Notification|null已落，null直穿调用链（议形化落点，v1.0.15）
+        return null;
+      }
+    }
+    // 第二道守卫：v1.0.15偏好过滤（shouldCreate谓词，save前置）
     const recipientUserId = notification.recipientUserId ?? null;
     const type = notification.type;
     if (recipientUserId && type) {
@@ -135,7 +156,6 @@ export class NotificationService {
         return null; // 偏好关闭：不生成不落库不计角标（ADR-017§1）
       }
     }
-
     const saved = await this.notificationRepository.save(notification);
     if (saved.recipientUserId) {
       const signal: NotificationInvalidationSignal = {
