@@ -12,12 +12,13 @@ export class TaskStatusMachineService {
 
   constructor() {
     // 初始化状态流转规则
+    // BUG-2026-12-09-01 (P1): V4→V5 三态收敛（V5.0-UI-spec L26/L147，PM 2026-11-30终版）。
+    // todo→[标记开始]→in_progress→[标记完成]→completed（直转放行，保留expectedVersion乐观锁）；
+    // completed为终态（nextStatuses=[]）；review/blocked 已删除，reopen走编辑modal口径不入状态机。
     this.transitionRules = {
       [TaskStatus.TODO]: [TaskStatus.IN_PROGRESS],
-      [TaskStatus.IN_PROGRESS]: [TaskStatus.REVIEW, TaskStatus.BLOCKED, TaskStatus.TODO],
-      [TaskStatus.REVIEW]: [TaskStatus.DONE, TaskStatus.IN_PROGRESS],
-      [TaskStatus.BLOCKED]: [TaskStatus.IN_PROGRESS],
-      [TaskStatus.DONE]: [TaskStatus.IN_PROGRESS], // 允许重新打开
+      [TaskStatus.IN_PROGRESS]: [TaskStatus.COMPLETED],
+      [TaskStatus.COMPLETED]: [],
     };
   }
 
@@ -80,12 +81,9 @@ export class TaskStatusMachineService {
    * 检查是否需要填写原因
    */
   requireReason(from: TaskStatus, to: TaskStatus): boolean {
-    const requireReasonTransitions: Array<[TaskStatus, TaskStatus]> = [
-      [TaskStatus.IN_PROGRESS, TaskStatus.BLOCKED],
-      [TaskStatus.IN_PROGRESS, TaskStatus.TODO],
-      [TaskStatus.REVIEW, TaskStatus.IN_PROGRESS],
-      [TaskStatus.DONE, TaskStatus.IN_PROGRESS],
-    ];
+    // 三态口径（BUG-2026-12-09-01）：无必填原因流转。字段保留供未来变更流程复用，
+    // 429/400契约不受影响（reason为可选输入）。
+    const requireReasonTransitions: Array<[TaskStatus, TaskStatus]> = [];
 
     return requireReasonTransitions.some(([f, t]) => f === from && t === to);
   }

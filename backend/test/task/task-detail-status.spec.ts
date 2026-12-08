@@ -55,22 +55,26 @@ describe('Task detail enrichment + status version guard', () => {
       expect(detail.reasonRequired).toBe(false);
     });
 
-    it('should_flag_reasonRequired_true_when_any_next_transition_needs_reason', async () => {
-      // in_progress -> blocked / todo require reason
+    it('should_attach_nextStatuses_completed_and_reasonRequired_false_for_in_progress', async () => {
+      // BUG-2026-12-09-01 三态口径: in_progress→['completed']（直转放行），无必填原因流转
       const detail = await svc.findOneDetail('t1');
-      expect(detail.nextStatuses).toEqual([
-        TaskStatus.REVIEW,
-        TaskStatus.BLOCKED,
-        TaskStatus.TODO,
-      ]);
-      expect(detail.reasonRequired).toBe(true);
+      expect(detail.nextStatuses).toEqual([TaskStatus.COMPLETED]);
+      expect(detail.reasonRequired).toBe(false);
+    });
+
+    it('should_attach_empty_nextStatuses_for_completed_terminal_state', async () => {
+      // completed为终态: nextStatuses=[]（[标记完成]不渲染、无reopen入口）
+      (svc as any).taskRepository.findOne.mockResolvedValueOnce(taskOf(TaskStatus.COMPLETED));
+      const detail = await svc.findOneDetail('t1');
+      expect(detail.nextStatuses).toEqual([]);
+      expect(detail.reasonRequired).toBe(false);
     });
   });
 
   describe('§8.4 /status expectedVersion guard', () => {
     it('should_409_VERSION_CONFLICT_when_status_version_mismatches', async () => {
       const err = await svc
-        .updateStatus('t1', TaskStatus.REVIEW, { id: 'creator-1' }, 'user', 'r', 3)
+        .updateStatus('t1', TaskStatus.COMPLETED, { id: 'creator-1' }, 'user', 'r', 3)
         .catch((e) => e);
       expect(err).toBeInstanceOf(ConflictException);
       const body = err.getResponse();
@@ -81,10 +85,10 @@ describe('Task detail enrichment + status version guard', () => {
     it('should_pass_when_status_version_matches', async () => {
       const result = await svc.updateStatus(
         't1',
-        TaskStatus.REVIEW,
+        TaskStatus.COMPLETED,
         { id: 'creator-1' },
         'user',
-        'moving to review',
+        'moving to completed',
         5,
       );
       expect(result).toBeTruthy();
@@ -93,7 +97,7 @@ describe('Task detail enrichment + status version guard', () => {
     it('should_not_crash_when_expectedVersion_omitted_legacy_path', async () => {
       const result = await svc.updateStatus(
         't1',
-        TaskStatus.REVIEW,
+        TaskStatus.COMPLETED,
         { id: 'creator-1' },
         'user',
         'legacy caller',

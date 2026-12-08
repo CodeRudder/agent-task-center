@@ -89,7 +89,7 @@ describe('Defect B + QA regression matrix (R8-R10, v105 report)', () => {
   it('R9: should_reject_status_via_patch_with_TASK_STATUS_IMMUTABLE_HERE', async () => {
     const dto = plainToInstance(UpdateTaskDto, {
       expectedVersion: 1,
-      status: 'done',
+      status: 'completed',
     });
     const errors = await validate(dto);
     expect(errors.some((e) => e.property === 'status')).toBe(true);

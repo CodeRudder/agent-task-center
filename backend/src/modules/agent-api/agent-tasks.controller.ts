@@ -16,6 +16,7 @@ import { ApiTokenGuard } from '../auth/guards/api-token.guard';
 import { PermissionsGuard } from '../auth/guards/permissions.guard';
 import { RequirePermissions } from '../auth/decorators/permissions.decorator';
 import { TaskService } from '../task/services/task.service'; // theirs重构正身(task.module providers/export同源)
+import { TaskStatus } from '../task/entities/task.entity';
 import {
   CreateAgentTaskDto,
   UpdateProgressDto,
@@ -169,7 +170,7 @@ export class AgentTasksController {
 
     // 更新状态为 DONE，进度为 100%（乐观锁：以所有权校验时读取的version为基准）
     const updatedTask = await this.taskService.update(id, {
-      status: 'done' as any,
+      status: TaskStatus.COMPLETED as any,
       progress: 100,
       expectedVersion: task.version,
     } as any, { id: req.user.id });

@@ -25,10 +25,12 @@ import { Project } from '../../project/entities/project.entity';
 export enum TaskStatus {
   TODO = 'todo',
   IN_PROGRESS = 'in_progress',
-  REVIEW = 'review',
-  DONE = 'done',
-  BLOCKED = 'blocked',
+  COMPLETED = 'completed',
 }
+// BUG-2026-12-09-01 (P1): V4→V5 三态收敛（V5.0-UI-spec L26/L147，PM 2026-11-30终版）。
+// done→completed 重命名、review 删除、blocked 删除（backlog 未启用零数据）；
+// accepted/rejected 本就不在枚举内（拆独立字段口径）。存量数据映射见迁移
+// 1796763200000-Bug2026120901TaskStatus3State.ts（映射方案已报PM批准后执行）。
 
 export enum TaskPriority {
   LOW = 'low',

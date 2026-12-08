@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, Between } from 'typeorm';
-import { Task } from '../task/entities/task.entity';
+import { Task, TaskStatus } from '../task/entities/task.entity';
 import { 
   TaskStatisticsQueryDto, 
   TaskStatisticsResponseDto,
@@ -38,7 +38,7 @@ export class StatisticsService {
     const categoryStatistics = await this.calculateCategoryStatistics(tasks);
 
     const totalTasks = tasks.length;
-    const completedTasks = tasks.filter(t => t.status === 'done').length;
+    const completedTasks = tasks.filter(t => t.status === TaskStatus.COMPLETED).length;
     const completionRate = totalTasks > 0 ? (completedTasks / totalTasks) * 100 : 0;
 
     return {
@@ -83,7 +83,7 @@ export class StatisticsService {
 
       const userWorkload = userWorkloadMap.get(userId)!;
       userWorkload.assignedTasks++;
-      if (task.status === 'done') userWorkload.completedTasks++;
+      if (task.status === TaskStatus.COMPLETED) userWorkload.completedTasks++;
       if (task.status === 'in_progress') userWorkload.inProgressTasks++;
     });
 
@@ -95,7 +95,7 @@ export class StatisticsService {
     });
 
     const totalTasks = tasks.length;
-    const totalCompleted = tasks.filter(t => t.status === 'done').length;
+    const totalCompleted = tasks.filter(t => t.status === TaskStatus.COMPLETED).length;
     const averageCompletionRate = users.length > 0
       ? users.reduce((sum, u) => sum + u.completionRate, 0) / users.length
       : 0;
@@ -129,8 +129,8 @@ export class StatisticsService {
 
       const dailyTrend = dailyTrendsMap.get(date)!;
       dailyTrend.createdTasks++;
-      if (task.status === 'done') dailyTrend.completedTasks++;
-      if (task.status === 'blocked') dailyTrend.blockedTasks++;
+      if (task.status === TaskStatus.COMPLETED) dailyTrend.completedTasks++;
+      // BUG-2026-12-09-01: blocked态已删除(backlog未启用)，blockedTasks恒为0（API契约不变）
     });
 
     const dailyTrends = Array.from(dailyTrendsMap.values()).sort((a, b) => 
@@ -138,7 +138,7 @@ export class StatisticsService {
     );
 
     const totalCreated = tasks.length;
-    const totalCompleted = tasks.filter(t => t.status === 'done').length;
+    const totalCompleted = tasks.filter(t => t.status === TaskStatus.COMPLETED).length;
     const days = dailyTrends.length || 1;
     const averageDailyCreated = totalCreated / days;
     const averageDailyCompleted = totalCompleted / days;
@@ -185,12 +185,13 @@ export class StatisticsService {
   }
 
   private calculateStatusStatistics(tasks: Task[]): TaskStatusStatisticsDto {
+    // BUG-2026-12-09-01: 三态收敛后 done=completed重命名计数; review/blocked字段保留(API契约不变)恒为0
     return {
-      todo: tasks.filter(t => t.status === 'todo').length,
-      inProgress: tasks.filter(t => t.status === 'in_progress').length,
-      review: tasks.filter(t => t.status === 'review').length,
-      done: tasks.filter(t => t.status === 'done').length,
-      blocked: tasks.filter(t => t.status === 'blocked').length,
+      todo: tasks.filter(t => t.status === TaskStatus.TODO).length,
+      inProgress: tasks.filter(t => t.status === TaskStatus.IN_PROGRESS).length,
+      review: 0,
+      done: tasks.filter(t => t.status === TaskStatus.COMPLETED).length,
+      blocked: 0,
     };
   }
 

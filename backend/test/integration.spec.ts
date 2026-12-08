@@ -150,7 +150,7 @@ describe('Integration Tests', () => {
       await request(app.getHttpServer())
         .patch(`/api/v1/tasks/${createdTaskId}/status`)
         .set('Authorization', `Bearer ${outsiderToken}`)
-        .send({ status: 'done', expectedVersion: currentVersion })
+        .send({ status: 'completed', expectedVersion: currentVersion })
         .expect(403);
     });
 

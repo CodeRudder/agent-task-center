@@ -1,0 +1,100 @@
+import { MigrationInterface, QueryRunner } from 'typeorm';
+
+/**
+ * BUG-2026-12-09-01 (P1, QA V62-BPOOL验收E项 2026-12-09): BE状态机仍为V4五态，
+ * 已批准的V4→V5三态枚举迁移未落地（根因：代码迁移缺失，非镜像陈旧——repo HEAD
+ * 即五态，dev1定位确认 2026-12-09 04:55）。
+ *
+ * 依据：V5.0-UI-spec L26状态机终版（PM 2026-11-30 16:14永久关闭：todo/in_progress/completed）
+ * + L147 V4枚举映射（Architect方案已批准：done→completed重命名、review→删除）。
+ *
+ * 映射方案（存量数据处置，PM批准后执行）：
+ *   - done→completed：重命名，spec L147已批准（TEST 12行，PROD 0行）
+ *   - review→in_progress（方案A，PM批准）：未确认完成的活退回进行中，
+ *     经新直转口径重走completed（TEST 7行）
+ *   - blocked：backlog未启用，TEST/PROD均0行，值直接废弃
+ *   - task_status_histories 共用 tasks_status_enum 类型：old/new_status 同步映射
+ *     （审计链保留流转形态，值按重命名/方案A口径归一）
+ *
+ * 工艺说明：PG 不支持 ALTER TYPE REMOVE VALUE 的跨列安全操作，
+ * 采用 CREATE TYPE v5 → ALTER COLUMN ... USING CASE映射（一步完成换列+改值，
+ * 避免旧enum写不进'completed'的事务坑）→ DROP旧type → RENAME。
+ * 单迁移单事务原子完成；CASE的ELSE分支透传todo/in_progress，
+ * 若出现'blocked'存量行会在转换时显式报错（预期0行，fail-loud安全网）。
+ *
+ * ⚠️ 含migration需执行：部署单必须包含 migration:run 步骤（BUG-08教训，
+ * b27acee glob加固已含于v5.3-p4+镜像）。
+ */
+export class Bug2026120901TaskStatus3State1796763200000 implements MigrationInterface {
+  name = 'Bug2026120901TaskStatus3State1796763200000';
+
+  public async up(queryRunner: QueryRunner): Promise<void> {
+    // 1) 新三态类型
+    await queryRunner.query(
+      `CREATE TYPE tasks_status_enum_v5 AS ENUM ('todo', 'in_progress', 'completed')`,
+    );
+
+    // 2) tasks.status: CASE映射 + 换列一步完成
+    await queryRunner.query(`
+      ALTER TABLE tasks ALTER COLUMN status TYPE tasks_status_enum_v5
+      USING (CASE status::text
+        WHEN 'done' THEN 'completed'
+        WHEN 'review' THEN 'in_progress'
+        ELSE status::text
+      END)::tasks_status_enum_v5
+    `);
+
+    // 3) 审计表共用旧type，同步映射（流转形态保留）
+    await queryRunner.query(`
+      ALTER TABLE task_status_histories ALTER COLUMN old_status TYPE tasks_status_enum_v5
+      USING (CASE old_status::text
+        WHEN 'done' THEN 'completed'
+        WHEN 'review' THEN 'in_progress'
+        ELSE old_status::text
+      END)::tasks_status_enum_v5
+    `);
+    await queryRunner.query(`
+      ALTER TABLE task_status_histories ALTER COLUMN new_status TYPE tasks_status_enum_v5
+      USING (CASE new_status::text
+        WHEN 'done' THEN 'completed'
+        WHEN 'review' THEN 'in_progress'
+        ELSE new_status::text
+      END)::tasks_status_enum_v5
+    `);
+
+    // 4) 换正名
+    await queryRunner.query(`DROP TYPE tasks_status_enum`);
+    await queryRunner.query(`ALTER TYPE tasks_status_enum_v5 RENAME TO tasks_status_enum`);
+  }
+
+  public async down(queryRunner: QueryRunner): Promise<void> {
+    // 回滚（best-effort）：completed→done 重命名回退；review语义行无法从
+    // in_progress中区分还原，统一回in_progress；blocked不可恢复（backlog零数据）。
+    await queryRunner.query(
+      `CREATE TYPE tasks_status_enum_v4 AS ENUM ('todo', 'in_progress', 'review', 'done', 'blocked')`,
+    );
+    await queryRunner.query(`
+      ALTER TABLE tasks ALTER COLUMN status TYPE tasks_status_enum_v4
+      USING (CASE status::text
+        WHEN 'completed' THEN 'done'
+        ELSE status::text
+      END)::tasks_status_enum_v4
+    `);
+    await queryRunner.query(`
+      ALTER TABLE task_status_histories ALTER COLUMN old_status TYPE tasks_status_enum_v4
+      USING (CASE old_status::text
+        WHEN 'completed' THEN 'done'
+        ELSE old_status::text
+      END)::tasks_status_enum_v4
+    `);
+    await queryRunner.query(`
+      ALTER TABLE task_status_histories ALTER COLUMN new_status TYPE tasks_status_enum_v4
+      USING (CASE new_status::text
+        WHEN 'completed' THEN 'done'
+        ELSE new_status::text
+      END)::tasks_status_enum_v4
+    `);
+    await queryRunner.query(`DROP TYPE tasks_status_enum_v5`);
+    await queryRunner.query(`ALTER TYPE tasks_status_enum_v4 RENAME TO tasks_status_enum`);
+  }
+}

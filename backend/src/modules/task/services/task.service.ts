@@ -167,7 +167,7 @@ export class TaskService {
             where: { id: dep.dependsOnTaskId },
             select: ['status'],
           });
-          if (depTask && depTask.status !== TaskStatus.DONE) {
+          if (depTask && depTask.status !== TaskStatus.COMPLETED) {
             isBlockedByDependency = true;
             break;
           }
@@ -277,7 +277,7 @@ export class TaskService {
 
       // Auto-update status based on progress
       if (progress === 100) {
-        task.status = TaskStatus.DONE;
+        task.status = TaskStatus.COMPLETED;
       } else if (progress > 0) {
         task.status = TaskStatus.IN_PROGRESS;
       }

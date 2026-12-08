@@ -87,17 +87,17 @@ export async function seedTestData(dataSource: DataSource) {
   const normalUser = await userRepository.findOne({ where: { email: 'user@example.com' } });
 
   const tasks = [
-    { title: '实现用户登录功能', description: '实现基于JWT的用户登录功能', status: TaskStatus.DONE, priority: TaskPriority.HIGH, assignee: adminUser },
+    { title: '实现用户登录功能', description: '实现基于JWT的用户登录功能', status: TaskStatus.COMPLETED, priority: TaskPriority.HIGH, assignee: adminUser },
     { title: '设计任务列表页面', description: '设计并实现任务列表UI', status: TaskStatus.IN_PROGRESS, priority: TaskPriority.MEDIUM, assignee: normalUser },
     { title: '编写API文档', description: '为所有API接口编写Swagger文档', status: TaskStatus.TODO, priority: TaskPriority.LOW, assignee: adminUser },
-    { title: '实现任务过滤功能', description: '支持按状态、优先级、负责人过滤任务', status: TaskStatus.DONE, priority: TaskPriority.HIGH, assignee: normalUser },
+    { title: '实现任务过滤功能', description: '支持按状态、优先级、负责人过滤任务', status: TaskStatus.COMPLETED, priority: TaskPriority.HIGH, assignee: normalUser },
     { title: '优化数据库查询', description: '优化任务列表查询性能', status: TaskStatus.IN_PROGRESS, priority: TaskPriority.MEDIUM, assignee: adminUser },
     { title: '实现任务标签功能', description: '支持为任务添加标签', status: TaskStatus.TODO, priority: TaskPriority.MEDIUM, assignee: normalUser },
     { title: '实现任务分类功能', description: '支持为任务添加分类', status: TaskStatus.TODO, priority: TaskPriority.MEDIUM, assignee: adminUser },
     { title: '实现任务依赖关系', description: '支持任务之间的依赖关系', status: TaskStatus.IN_PROGRESS, priority: TaskPriority.HIGH, assignee: normalUser },
     { title: '编写单元测试', description: '为核心模块编写单元测试', status: TaskStatus.TODO, priority: TaskPriority.HIGH, assignee: adminUser },
     { title: '实现报表统计功能', description: '实现任务统计报表', status: TaskStatus.TODO, priority: TaskPriority.MEDIUM, assignee: normalUser },
-    { title: '修复登录bug', description: '修复特定场景下登录失败的问题', status: TaskStatus.DONE, priority: TaskPriority.HIGH, assignee: adminUser },
+    { title: '修复登录bug', description: '修复特定场景下登录失败的问题', status: TaskStatus.COMPLETED, priority: TaskPriority.HIGH, assignee: adminUser },
     { title: '优化前端性能', description: '优化前端页面加载速度', status: TaskStatus.IN_PROGRESS, priority: TaskPriority.MEDIUM, assignee: normalUser },
     { title: '实现权限管理', description: '实现基于角色的权限管理', status: TaskStatus.TODO, priority: TaskPriority.HIGH, assignee: adminUser },
     { title: '编写集成测试', description: '为关键流程编写集成测试', status: TaskStatus.TODO, priority: TaskPriority.MEDIUM, assignee: normalUser },
@@ -105,7 +105,7 @@ export async function seedTestData(dataSource: DataSource) {
     { title: '优化UI交互', description: '改善用户界面交互体验', status: TaskStatus.TODO, priority: TaskPriority.LOW, assignee: normalUser },
     { title: '实现任务模板', description: '支持创建任务模板', status: TaskStatus.TODO, priority: TaskPriority.MEDIUM, assignee: adminUser },
     { title: '实现批量操作', description: '支持批量删除、修改任务', status: TaskStatus.TODO, priority: TaskPriority.MEDIUM, assignee: normalUser },
-    { title: '实现任务导出', description: '支持导出任务到CSV', status: TaskStatus.DONE, priority: TaskPriority.LOW, assignee: adminUser },
+    { title: '实现任务导出', description: '支持导出任务到CSV', status: TaskStatus.COMPLETED, priority: TaskPriority.LOW, assignee: adminUser },
     { title: '实现任务提醒', description: '支持任务到期提醒', status: TaskStatus.TODO, priority: TaskPriority.HIGH, assignee: normalUser },
   ];
 

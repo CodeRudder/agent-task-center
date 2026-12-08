@@ -78,7 +78,7 @@ describe('BUG-V5-02 所有权校验 (B打A任务必须HTTP 403)', () => {
   });
 
   it('should_allow_owner_full_access', async () => {
-    taskService.update.mockResolvedValue({ ...TASK_OF_A, status: 'done' });
+    taskService.update.mockResolvedValue({ ...TASK_OF_A, status: 'completed' });
     taskService.updateProgress.mockResolvedValue(TASK_OF_A);
     await expect(controller.getTask('task-1', reqOf(AGENT_A))).resolves.toMatchObject({ success: true });
     await expect(controller.startTask('task-1', reqOf(AGENT_A))).resolves.toMatchObject({ success: true });
