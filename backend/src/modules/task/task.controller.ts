@@ -229,8 +229,10 @@ export class TaskController {
   @ApiOperation({ summary: "Delete task" })
   async remove(
     @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
+    @Request() req: any,
   ): Promise<void> {
-    return this.taskService.remove(id);
+    // BUG-2026-12-10-01 (P1): DELETE写面接入统一谓词 — subject与update端点同法提取
+    return this.taskService.remove({ id: req.user.id, role: req.user.role }, id);
   }
 
   @Post(':id/comments')

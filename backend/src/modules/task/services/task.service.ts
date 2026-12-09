@@ -522,8 +522,17 @@ export class TaskService {
       nextCursor,
     };
   }
-  async remove(id: string): Promise<void> {
+  async remove(subject: TaskAccessSubject, id: string): Promise<void> {
     const task = await this.findOne(id);
+
+    // BUG-2026-12-10-01 (P1): DELETE此前无属主闸 — 统一谓词收口(creator∨assignee∨admin), 404先行不泄漏存在性
+    if (!canAccessTask(subject, task)) {
+      throw new ForbiddenException(
+        "You do not have permission to delete this task",
+      );
+    }
+
     await this.taskRepository.softDelete(id);
+    this.telemetry('task.delete', { taskId: id, userId: subject.id });
   }
 }
