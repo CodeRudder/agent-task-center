@@ -1,30 +1,65 @@
 import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, DeepPartial } from 'typeorm';
 import { Notification, NotificationType } from './entities/notification.entity';
 import { CreateNotificationDto, QueryNotificationDto, PushNotificationDto } from './dto/notification.dto';
+import { User } from '../user/entities/user.entity';
+import { Agent } from '../agents/entities/agent.entity';
+import { toUserSummary } from '../user/dto/user-summary.dto';
+import { toAgentSummary } from '../agents/dto/agent-summary.dto';
 
 @Injectable()
 export class NotificationService {
   constructor(
     @InjectRepository(Notification)
     private readonly notificationRepository: Repository<Notification>,
+    @InjectRepository(User)
+    private readonly userRepository: Repository<User>,
+    @InjectRepository(Agent)
+    private readonly agentRepository: Repository<Agent>,
   ) {}
 
+  /**
+   * v1.0.11批①: sender投影 — V108-03六字段白名单同形出参（PM开工令2026-12-04）
+   * user域(senderUserId)→UserSummaryDto；agent域(senderAgentId)→AgentSummaryDto；
+   * 双空=系统通知→null。键集纪律（architect注记b, 2026-12-04 20:00）：
+   * raw senderUser关系键+senderUserId/senderAgentId裸列键零投放；
+   * 裸列摘除仅作用响应对象（读路径无持久化；save/remove按主键工作, undefined属性不入UPDATE SET）。
+   * P3候办（architect注记a）: v1.0.12卫生批改纯spread映射替代原位变异。
+   */
+  private projectSender(notification: Notification): Notification {
+    if (notification.senderUser) {
+      notification.sender = toUserSummary(notification.senderUser) as any;
+    } else if (notification.sender) {
+      notification.sender = toAgentSummary(notification.sender) as any;
+    }
+    delete (notification as any).senderUser;
+    delete (notification as any).senderUserId;
+    delete (notification as any).senderAgentId;
+    return notification;
+  }
+
   async create(createNotificationDto: CreateNotificationDto): Promise<Notification> {
-    const notification = this.notificationRepository.create(createNotificationDto);
+    // DTO契约保持recipientId/senderId（admin API，agent域语义=原FK口径），内部映射双列（BUG-2026-12-04-02 schema）；push发起人=user域→sender_user_id（定稿v2）
+    const { recipientId, senderId, ...rest } = createNotificationDto;
+    const payload = {
+      ...rest,
+      recipientAgentId: recipientId,
+      senderAgentId: senderId ?? null,
+    } as DeepPartial<Notification>;
+    const notification = this.notificationRepository.create(payload);
     return await this.notificationRepository.save(notification);
   }
 
   async findAll(
-    agentId: string,
+    userId: string,
     queryDto: QueryNotificationDto,
   ): Promise<{ items: Notification[]; total: number }> {
     const { status, type, page = 1, pageSize = 10 } = queryDto;
 
     const queryBuilder = this.notificationRepository
       .createQueryBuilder('notification')
-      .where('notification.recipientId = :agentId', { agentId });
+      .where('notification.recipientUserId = :userId', { userId });
 
     // Filter by status
     if (status === 'read') {
@@ -41,39 +76,42 @@ export class NotificationService {
     // Count total
     const total = await queryBuilder.getCount();
 
-    // Get paginated results
+    // Get paginated results（sender双域关系预载→六字段投影, v1.0.11批①）
     const items = await queryBuilder
+      .leftJoinAndSelect('notification.senderUser', 'senderUser')
+      .leftJoinAndSelect('notification.sender', 'senderAgent')
       .orderBy('notification.createdAt', 'DESC')
       .skip((page - 1) * pageSize)
       .take(pageSize)
       .getMany();
 
-    return { items, total };
+    return { items: items.map((n) => this.projectSender(n)), total };
   }
 
-  async findOne(id: string, agentId: string): Promise<Notification> {
+  async findOne(id: string, userId: string): Promise<Notification> {
+    // v1.0.11批①: sender双域预载投影；raw recipient关系不再加载（列上recipientUserId已够鉴权, 六字段纪律）
     const notification = await this.notificationRepository.findOne({
       where: { id },
-      relations: ['recipient', 'sender', 'relatedTask'],
+      relations: ['senderUser', 'sender', 'relatedTask'],
     });
 
     if (!notification) {
       throw new NotFoundException('Notification not found');
     }
 
-    if (notification.recipientId !== agentId) {
+    if (notification.recipientUserId !== userId) {
       throw new ForbiddenException('Access denied');
     }
 
-    return notification;
+    return this.projectSender(notification);
   }
 
   async update(
     id: string,
     updateNotificationDto: any,
-    agentId: string,
+    userId: string,
   ): Promise<Notification> {
-    const notification = await this.findOne(id, agentId);
+    const notification = await this.findOne(id, userId);
 
     Object.assign(notification, updateNotificationDto);
 
@@ -82,15 +120,15 @@ export class NotificationService {
 
   async markAsRead(
     notificationIds: string[],
-    agentId: string,
+    userId: string,
   ): Promise<{ count: number }> {
-    // Verify all notifications belong to the agent
+    // Verify all notifications belong to the requesting user (定稿v2: 用户面)
     const notifications = await this.notificationRepository.find({
       where: { id: notificationIds as any },
     });
 
     const invalidIds = notifications
-      .filter(n => n.recipientId !== agentId)
+      .filter(n => n.recipientUserId !== userId)
       .map(n => n.id);
 
     if (invalidIds.length > 0) {
@@ -107,28 +145,28 @@ export class NotificationService {
     return { count: result.affected || 0 };
   }
 
-  async markAllAsRead(agentId: string): Promise<{ count: number }> {
+  async markAllAsRead(userId: string): Promise<{ count: number }> {
     const result = await this.notificationRepository.update(
-      { recipientId: agentId, isRead: false },
+      { recipientUserId: userId, isRead: false },
       { isRead: true, readAt: new Date() },
     );
 
     return { count: result.affected || 0 };
   }
 
-  async remove(id: string, agentId: string): Promise<void> {
-    const notification = await this.findOne(id, agentId);
+  async remove(id: string, userId: string): Promise<void> {
+    const notification = await this.findOne(id, userId);
     await this.notificationRepository.remove(notification);
   }
 
-  async removeMany(notificationIds: string[], agentId: string): Promise<{ count: number }> {
+  async removeMany(notificationIds: string[], userId: string): Promise<{ count: number }> {
     // Verify all notifications belong to the agent
     const notifications = await this.notificationRepository.find({
       where: { id: notificationIds as any },
     });
 
     const invalidIds = notifications
-      .filter(n => n.recipientId !== agentId)
+      .filter(n => n.recipientUserId !== userId)
       .map(n => n.id);
 
     if (invalidIds.length > 0) {
@@ -144,24 +182,27 @@ export class NotificationService {
     return { count: result.affected || 0 };
   }
 
-  async getUnreadCount(agentId: string): Promise<number> {
+  async getUnreadCount(userId: string): Promise<number> {
     return await this.notificationRepository.count({
-      where: { recipientId: agentId, isRead: false },
+      where: { recipientUserId: userId, isRead: false },
     });
   }
 
   async push(pushNotificationDto: PushNotificationDto, senderId: string): Promise<Notification> {
-    const notification = this.notificationRepository.create({
-      ...pushNotificationDto,
-      senderId,
-    });
+    const { recipientId, ...rest } = pushNotificationDto;
+    const payload = {
+      ...rest,
+      recipientAgentId: recipientId,
+      senderUserId: senderId,
+    } as DeepPartial<Notification>;
+    const notification = this.notificationRepository.create(payload);
 
     return await this.notificationRepository.save(notification);
   }
 
   async createTaskCreatedNotification(task: any): Promise<Notification> {
     const notification = this.notificationRepository.create({
-      recipientId: task.creatorId,
+      recipientUserId: task.creatorId,
       type: NotificationType.TASK_CREATED,
       title: 'New task created',
       content: `Task "${task.title}" has been created successfully.`,
@@ -177,7 +218,7 @@ export class NotificationService {
     }
 
     const notification = this.notificationRepository.create({
-      recipientId: task.assigneeId,
+      recipientAgentId: task.assigneeId,
       type: NotificationType.TASK_ASSIGNED,
       title: 'New task assigned',
       content: `You have been assigned task "${task.title}".`,
@@ -193,7 +234,7 @@ export class NotificationService {
     }
 
     const notification = this.notificationRepository.create({
-      recipientId: task.creatorId,
+      recipientUserId: task.creatorId,
       type: NotificationType.TASK_COMPLETED,
       title: 'Task completed',
       content: `Task "${task.title}" has been completed.`,
@@ -209,8 +250,8 @@ export class NotificationService {
     }
 
     const notification = this.notificationRepository.create({
-      recipientId: comment.task.creatorId,
-      senderId: comment.authorId,
+      recipientUserId: comment.task.creatorId,
+      senderUserId: comment.authorId,
       type: NotificationType.COMMENT_ADDED,
       title: 'New comment added',
       content: `A new comment has been added to task "${comment.task.title}".`,
@@ -232,8 +273,8 @@ export class NotificationService {
     mentionedUserId: string,
   ): Promise<Notification> {
     const notification = this.notificationRepository.create({
-      recipientId: mentionedUserId,
-      senderId: comment.authorId,
+      recipientUserId: mentionedUserId,
+      senderUserId: comment.authorId,
       type: NotificationType.COMMENT_MENTION,
       title: 'You were mentioned in a comment',
       content: `You were mentioned in a comment on task "${comment.task?.title || 'Unknown task'}".`,
@@ -260,8 +301,8 @@ export class NotificationService {
     }
 
     const notification = this.notificationRepository.create({
-      recipientId: parentComment.authorId,
-      senderId: comment.authorId,
+      recipientUserId: parentComment.authorId,
+      senderUserId: comment.authorId,
       type: NotificationType.COMMENT_REPLY,
       title: 'Your comment received a reply',
       content: `Your comment on task "${comment.task?.title || 'Unknown task'}" received a reply.`,

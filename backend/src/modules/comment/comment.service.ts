@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource, IsNull } from 'typeorm';
 import { Comment } from './entities/comment.entity';
@@ -28,6 +28,13 @@ function stripCommentUsers(c: Comment): Comment {
 
 @Injectable()
 export class CommentService {
+  private readonly logger = new Logger(CommentService.name);
+
+  /** §6 PRD埋点: 结构化单行JSON事件, ops侧聚合; 零schema变更 (v1.0.9+) */
+  private telemetry(event: string, payload: Record<string, unknown>): void {
+    this.logger.log(JSON.stringify({ event, ts: new Date().toISOString(), ...payload }));
+  }
+
   constructor(
     @InjectRepository(Comment)
     private commentRepository: Repository<Comment>,
@@ -98,12 +105,14 @@ export class CommentService {
       return comment;
     });
 
+    this.telemetry('comment.create', { commentId: comment.id, taskId, userId });
+
     // 3. 发送通知（在事务外执行，避免影响评论创建）
     try {
       // 获取完整的评论信息（包括关联数据）
       const fullComment = await this.commentRepository.findOne({
         where: { id: comment.id },
-        relations: ['task', 'task.creator', 'parent', 'parent.author'],
+        relations: ['task', 'parent', 'parent.author'],
       });
 
       if (fullComment) {
@@ -229,6 +238,12 @@ export class CommentService {
     }
 
     await this.commentRepository.softDelete(commentId);
+
+    this.telemetry('comment.delete', {
+      commentId,
+      taskId: comment.taskId,
+      userId,
+    });
   }
 
   // 解析评论中的@提及

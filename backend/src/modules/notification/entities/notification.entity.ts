@@ -10,6 +10,7 @@ import {
   JoinColumn,
 } from 'typeorm';
 import { Agent } from '../../agents/entities/agent.entity';
+import { User } from '../../user/entities/user.entity';
 import { Task } from '../../task/entities/task.entity';
 import { Comment } from '../../comment/entities/comment.entity';
 
@@ -26,17 +27,28 @@ export enum NotificationType {
 }
 
 @Entity('notifications')
-@Index(['recipientId', 'isRead'])
+@Index(['recipientAgentId', 'isRead'])
+@Index(['recipientUserId', 'isRead'])
 @Index(['createdAt'])
 export class Notification {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ name: 'recipient_id' })
-  recipientId: string;
+  /** agent域收件（指派链等）；与recipientUserId由CK_notif_recipient_xor二选一 */
+  @Column({ name: 'recipient_agent_id', nullable: true })
+  recipientAgentId: string | null;
 
-  @Column({ name: 'sender_id', nullable: true })
-  senderId: string | null;
+  /** 用户域收件（评论/提及/回复/任务创建完成链）；CK_notif_recipient_xor二选一 */
+  @Column({ name: 'recipient_user_id', nullable: true })
+  recipientUserId: string | null;
+
+  /** agent域发件（push API）；双空=系统通知（CK_notif_sender_atmost1） */
+  @Column({ name: 'sender_agent_id', nullable: true })
+  senderAgentId: string | null;
+
+  /** 用户域发件（评论链作者） */
+  @Column({ name: 'sender_user_id', nullable: true })
+  senderUserId: string | null;
 
   @Column({
     type: 'enum',
@@ -74,12 +86,20 @@ export class Notification {
 
   // Relationships
   @ManyToOne(() => Agent)
-  @JoinColumn({ name: 'recipient_id' })
+  @JoinColumn({ name: 'recipient_agent_id' })
   recipient: Agent;
 
+  @ManyToOne(() => User)
+  @JoinColumn({ name: 'recipient_user_id' })
+  recipientUser: User;
+
   @ManyToOne(() => Agent)
-  @JoinColumn({ name: 'sender_id' })
+  @JoinColumn({ name: 'sender_agent_id' })
   sender: Agent | null;
+
+  @ManyToOne(() => User)
+  @JoinColumn({ name: 'sender_user_id' })
+  senderUser: User | null;
 
   @ManyToOne(() => Task)
   @JoinColumn({ name: 'related_task_id' })
