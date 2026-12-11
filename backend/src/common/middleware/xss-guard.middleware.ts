@@ -21,6 +21,14 @@ import { Request, Response, NextFunction } from 'express';
  * BUG-2026-12-03-04 closure: rejection copy references the LIVE field domain
  * via the dynamic hit path (e.g. body.title) — the retired body.name domain
  * must never reappear in copy.
+ *
+ * Precision ruling (v1.2 candidate, 2026-12-12 PM directive): the former bare
+ * `(java|vb)script:` catch-all over-rejected legitimate prose — a task title
+ * like "JavaScript: The Definitive Guide" was killed wholesale (the modern
+ * equivalent of the legacy name-field whole-string wipe). The protocol check
+ * is now precise: scheme-position values and URI-bearing attribute contexts
+ * still reject; mid-string prose passes. The 400 + XSS_REJECTED + details.path
+ * (+ details.vector) contract is unchanged.
  */
 
 const WRITE_METHODS = new Set(['POST', 'PUT', 'PATCH']);
@@ -73,8 +81,16 @@ const XSS_VECTORS: Array<{ name: string; pattern: RegExp }> = [
       'i',
     ),
   },
-  // script/vbscript protocol URIs (attribute or bare)
-  { name: 'script_protocol_uri', pattern: /(?:java|vb)\s*script\s*:/i },
+  // script/vbscript protocol at URI-scheme position (value STARTS with the scheme)
+  // — precision carve-out: the colon must be followed by NON-whitespace, so the
+  // prose title "JavaScript: The Definitive Guide" (": The..." after the scheme)
+  // passes while executable URIs ("javascript:alert(1)") still reject. `&colon;`
+  // never decodes here (absent from NAMED_ENTITIES), hence the literal alternative.
+  { name: 'script_protocol_uri_scheme', pattern: /^\s*(?:java|vb)\s*script\s*(:|&colon;)(?!\s)/i },
+  // script/vbscript protocol inside a URI-bearing attribute of a tag
+  // — protocol core tolerates \s INSIDE the name: `jav&#x0A;ascript:` decodes to
+  // "jav\nascript" (the decoded line break sits between jav and a, not after java).
+  { name: 'script_protocol_uri_attr', pattern: /(?:href|src|action|formaction|xlink:href|poster|background)\s*=\s*["']?\s*(?:jav\s*a|vb)\s*script\s*:/i },
   // data:text/html payloads
   { name: 'data_html_uri', pattern: /data\s*:\s*text\s*\/\s*html/i },
   // eval(...) call
