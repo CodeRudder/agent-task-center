@@ -143,6 +143,10 @@ describe('XssGuardMiddleware (模式A reject, write-body scope)', () => {
       req.body = { title: 'javascript&colon;alert(1)' };
       expectReject('body.title');
     });
+    it('should_400_on_colon_entity_in_uri_attr (v1.2 hardening注记1: &colon;字面命中属性上下文)', () => {
+      req.body = { title: '<a href="javascript&colon;alert(1)">x</a>' };
+      expectReject('body.title');
+    });
     it('should_400_on_data_text_html_uri', () => {
       req.body = { title: 'data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==' };
       expectReject('body.title');
@@ -249,6 +253,11 @@ describe('XssGuardMiddleware (模式A reject, write-body scope)', () => {
     it('should_pass_url_query_form_javascript_in_nested_body (v1.2: URL参数形态非URI属性上下文)', () => {
       req.body = { meta: { refer: 'https://example.com/?q=javascript:docs' } };
       expectPass();
+    });
+    it('should_pass_prose_with_colon_entity_literal (v1.2 hardening注记1: &colon;无scheme位无属性上下文,prose透传)', () => {
+      req.body = { title: 'notes&colon; review draft' };
+      expectPass();
+      expect(req.body.title).toBe('notes&colon; review draft'); // never rewritten
     });
 
     it('should_pass_GET_request_even_with_payload_in_query (只拦写body)', () => {
