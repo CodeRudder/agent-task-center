@@ -36,6 +36,15 @@ describe('P2 progress pipeline (ValidationPipe semantics mirror of main.ts)', ()
     expect(dto.progress).toBeUndefined();
   });
 
+  it('should_reject_null_progress_through_pipe_on_create', async () => {
+    // BUG-V106-01 same-source gap: explicit progress:null must 400 at the pipe
+    // (PROGRESS_REQUIRED), mirroring main.ts pipeline semantics — never reaches
+    // service/DB as SET progress=NULL.
+    await expect(
+      transformBody({ title: 'p2-pipe-probe', progress: null }, CreateTaskDto),
+    ).rejects.toThrow(BadRequestException);
+  });
+
   it('should_reject_progress_when_out_of_range_on_create', async () => {
     for (const progress of [-1, 101, 1000]) {
       await expect(transformBody({ title: 'p2-pipe-probe', progress }, CreateTaskDto)).rejects.toThrow(

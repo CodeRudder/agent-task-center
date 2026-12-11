@@ -42,6 +42,27 @@ describe('Task DTO validation (P2 progress field contract)', () => {
     expect(errors).toHaveLength(0);
   });
 
+  it('should_reject_null_progress_on_create', async () => {
+    // BUG-V106-01 same-source gap: progress:null must 400 (PROGRESS_REQUIRED),
+    // not flow into SET progress=NULL on a NOT NULL column.
+    const dto = plainToInstance(CreateTaskDto, { ...validBase, progress: null });
+    const errors = await validate(dto);
+    expect(errors.some((e) => e.property === 'progress')).toBe(true);
+  });
+
+  it('should_reject_null_progress_on_update_task_dto', async () => {
+    const dto = plainToInstance(UpdateTaskDto, { expectedVersion: 1, title: 'x', progress: null });
+    const errors = await validate(dto);
+    expect(errors.some((e) => e.property === 'progress')).toBe(true);
+  });
+
+  it('should_allow_omitting_progress_on_update_task_dto', async () => {
+    // Absent progress key = partial update untouched; must stay 0-error.
+    const dto = plainToInstance(UpdateTaskDto, { expectedVersion: 1, title: 'x' });
+    const errors = await validate(dto);
+    expect(errors).toHaveLength(0);
+  });
+
   it('should_reject_whitespace_only_title_on_create', async () => {
     // BUG-V106-02: POST title='   ' previously passed @Length on raw whitespace -> 201.
     // Fix mirrors UpdateTaskDto: trim Transform then Length(1,100) rejects blank.
