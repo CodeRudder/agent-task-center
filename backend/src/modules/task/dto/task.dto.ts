@@ -150,7 +150,7 @@ export class UpdateTaskDto {
 
 export class UpdateProgressDto {
   @ApiProperty({ minimum: 0, maximum: 100 })
-  @IsInt()
+  @IsInt({ message: 'PROGRESS_REQUIRED: progress must be an integer (null rejected)' })
   @Min(0)
   @Max(100)
   progress: number;

@@ -86,6 +86,15 @@ describe('Task DTO validation (P2 progress field contract)', () => {
     expect(errors.some((e) => e.property === 'progress')).toBe(true);
   });
 
+  it('should_reject_null_progress_on_update_progress_endpoint_with_progress_required_message', async () => {
+    // PM裁决04:36: UpdateProgressDto拒null统一PROGRESS_REQUIRED口径 (与Create/Update双DTO一致)
+    const dto = plainToInstance(UpdateProgressDto, { progress: null });
+    const errors = await validate(dto);
+    const progressError = errors.find((e) => e.property === 'progress');
+    expect(progressError).toBeDefined();
+    expect(progressError.constraints.isInt).toContain('PROGRESS_REQUIRED');
+  });
+
   it('should_accept_progress_with_expectedVersion_on_update_task_dto', async () => {
     // §8.1 contract: expectedVersion required (optimistic lock), progress 0-100 allowed.
     const { UpdateTaskDto } = await import('../src/modules/task/dto/task.dto');
