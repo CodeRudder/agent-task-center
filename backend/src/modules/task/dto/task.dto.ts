@@ -72,7 +72,13 @@ export class CreateTaskDto {
   parentId?: string;
 
   @ApiPropertyOptional({ minimum: 0, maximum: 100, default: 0 })
-  @IsOptional()
+  // BUG-V106-01 same-source gap: @IsOptional() skips ALL validators for null —
+  // a present-but-null progress flowed through update() into SET progress=NULL
+  // (raw SQL-level failure). Gate on presence: undefined (absent) skips, null
+  // is rejected explicitly. progress column is NOT nullable (§2.3: null only
+  // clears nullable columns).
+  @ValidateIf((_, value) => value !== undefined)
+  @IsDefined({ message: 'PROGRESS_REQUIRED: progress must not be null' })
   @IsInt()
   @Min(0)
   @Max(100)
@@ -119,7 +125,13 @@ export class UpdateTaskDto {
   priority?: TaskPriority;
 
   @ApiPropertyOptional({ minimum: 0, maximum: 100 })
-  @IsOptional()
+  // BUG-V106-01 same-source gap: @IsOptional() skips ALL validators for null —
+  // a present-but-null progress flowed through update() into SET progress=NULL
+  // (raw SQL-level failure). Gate on presence: undefined (absent) skips, null
+  // is rejected explicitly. progress column is NOT nullable (§2.3: null only
+  // clears nullable columns).
+  @ValidateIf((_, value) => value !== undefined)
+  @IsDefined({ message: 'PROGRESS_REQUIRED: progress must not be null' })
   @IsInt()
   @Min(0)
   @Max(100)
