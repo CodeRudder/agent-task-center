@@ -72,4 +72,14 @@ describe('agent平面 progress DTO contract (PATCH /agent/tasks/:id/progress)', 
     const errors = await validate(dto);
     expect(errors.some((e) => e.property === 'note')).toBe(true);
   });
+
+  it('should_reject_null_progress_with_progress_required_message_on_agent_plane', async () => {
+    // F5 (PM令0515): agent-plane null-progress rejection must carry the same
+    // PROGRESS_REQUIRED message contract as the task plane (647ae0a).
+    const dto = plainToInstance(UpdateProgressDto, { progress: null } as never);
+    const errors = await validate(dto);
+    const progressError = errors.find((e) => e.property === 'progress');
+    expect(progressError).toBeDefined();
+    expect(progressError?.constraints?.isInt).toContain('PROGRESS_REQUIRED');
+  });
 });
