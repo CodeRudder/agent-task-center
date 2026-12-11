@@ -37,7 +37,7 @@ export class UserService {
 
   async findAll(): Promise<User[]> {
     return this.userRepository.find({
-      select: ['id', 'email', 'displayName', 'role', 'createdAt'],
+      select: ['id', 'username', 'email', 'displayName', 'role', 'createdAt'],
     });
   }
 
