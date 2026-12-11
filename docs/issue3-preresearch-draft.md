@@ -1,3 +1,8 @@
+# issue#3 回归套件草案 v2（dev1细化版，2026-12-12 04:05 PM令②）
+> 依据：预研草案v1 + PM 12-12 04:05令②（补mentions端点断言+isActive过滤+双角色403/空态路径）
+> 实体依据：User entity @Index(isActive)/isActive(col=is_active,default=true)/username/display_name
+> 纪律：仅本地分支提交，零push（GitHub写入候12-12 10:00 kickoff终裁）
+
 # issue#3 修复分支预研草案（dev1，分支=feature/issue3-username-select@a9ec4b0）
 
 ## 1. BE补丁（已落分支，1行）
@@ -19,14 +24,49 @@ GET /users = @Roles('admin')（P0部署门QA审计决策：全量清单仅admin�
 建议：新增轻量端点 GET /users/mentions（仅JwtAuth无@Roles，仅返回id/username/displayName，零PII），
 FE mention数据源切至此端点；GET /users admin-only策略保持不动（尊重P0审计门）。
 
-## 3. 回归用例草案
-- BE单测：findAll select含username；mentions端点仅返回3字段（断言无email/isActive）
-- API回归：
-  1. admin token GET /users → 200，12条，username全非空
-  2. 普通user token GET /users → 403（策略不变断言）
-  3. 普通user token GET /users/mentions → 200，username全非空，email零泄漏
-  4. comment创建带mentions=[username] → 201；未知username → 400 UNKNOWN_MENTION
-- E2E：user1+admin双角色x375/768断点，mention选择器展开非空，label="displayName（@username）"
+## 3. 回归套件草案 v2（细化）
+
+### 3.1 BE单测（user.service.spec.ts，目标4条）
+- UT-1 `should_return_username_in_findAll_select_when_called`：findAll select含username（回归根因断言）
+- UT-2 `should_return_only_3_fields_when_findMentions`：mentions仅返回id/username/displayName
+  （断言结果对象无email/password/isActive/role/lastLoginAt键 — 零PII门）
+- UT-3 `should_exclude_inactive_users_when_findMentions`：isActive=false用户被过滤
+  （mock仓库 where:{isActive:true} 或结果断言剔除禁用户）
+- UT-4 `should_return_empty_array_when_no_active_users`：全禁用 → []（非null非异常）
+
+### 3.2 API回归（10条）
+**GET /users 策略不变组：**
+- API-1 admin token GET /users → 200；username全非空；条数与seed一致（12条）
+- API-2 普通user token GET /users → 403（P0审计门策略不变断言）
+- API-3 无token GET /users → 401（守卫链完整）
+**GET /users/mentions 新端点组：**
+- API-4 无token GET /users/mentions → 401（JwtAuth仍必需，非全开放）
+- API-5 普通user token GET /users/mentions → 200；仅id/username/displayName三键；
+  email零泄漏（响应体grep '"email"'=0）；username全非空
+- API-6 admin token GET /users/mentions → 200（admin亦可用，双角色通行）
+- API-7 isActive过滤：seed含1禁用户 → 响应不含该username；总数=active数
+- API-8 空态：全部用户禁用 → 200 + []（HTTP层200，非403/500）
+**comment联动画法：**
+- API-9 comment创建带mentions=[存在的username] → 201，提及落库
+- API-10 comment创建带未知username → 400 UNKNOWN_MENTION
+
+### 3.3 E2E（双角色×双断点，4条）
+- E2E-1 user1（普通）@375：mention选择器展开非空（修复前403→恒空路径回归）
+- E2E-2 user1 @768：同上，选择器非空且可选中触发@提及
+- E2E-3 admin @375：选择器非空，label=`displayName（@username）`（修复前"undefined（@user1）"回归）
+- E2E-4 admin @768：同上 + 提及后通知接收方可解析username
+- E2E补充断言：FE补丁后label fallback链 `displayName ?? username`（displayName缺失户不出现"undefined"）
+
+### 3.4 覆盖矩阵小结
+| 路径 | 修复前行为 | 修复后预期 | 用例 |
+|------|-----------|-----------|------|
+| admin GET /users | 200但label undefined | 200+label正确 | UT-1/E2E-3/4 |
+| user GET /users | 403→空 | 403不变（策略门） | API-2 |
+| user mentions | （不存在） | 200三字段 | API-5 |
+| isActive过滤 | （不存在） | 禁用户不出现在mentions | UT-3/API-7 |
+| 空态 | （不存在） | 200+[] | UT-4/API-8 |
+| comment提及 | 未知名400 | 201/400语义不变 | API-9/10 |
 
 ## 4. 纪律
 - 仅本地分支提交，不push（GitHub侧写入候12-12立项会裁决）；冻结ref零触碰
+- 本v2为细化草案，实现随kickoff scope终裁后展开（mentions端点=领先候选，architect参评）
