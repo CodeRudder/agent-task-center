@@ -90,7 +90,8 @@ const XSS_VECTORS: Array<{ name: string; pattern: RegExp }> = [
   // script/vbscript protocol inside a URI-bearing attribute of a tag
   // — protocol core tolerates \s INSIDE the name: `jav&#x0A;ascript:` decodes to
   // "jav\nascript" (the decoded line break sits between jav and a, not after java).
-  { name: 'script_protocol_uri_attr', pattern: /(?:href|src|action|formaction|xlink:href|poster|background)\s*=\s*["']?\s*(?:jav\s*a|vb)\s*script\s*:/i },
+  // attr separator accepts literal &colon; (decode pipeline leaves it intact — not in NAMED_ENTITIES).
+  { name: 'script_protocol_uri_attr', pattern: /(?:href|src|action|formaction|xlink:href|poster|background)\s*=\s*["']?\s*(?:jav\s*a|vb)\s*script\s*(:|&colon;)/i },
   // data:text/html payloads
   { name: 'data_html_uri', pattern: /data\s*:\s*text\s*\/\s*html/i },
   // eval(...) call
