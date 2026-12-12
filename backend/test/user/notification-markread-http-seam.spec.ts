@@ -83,7 +83,7 @@ describe('NotificationController mark-read HTTP seam (NR-C8, DTO-H gate)', () =>
     const res = await supertest(app.getHttpServer())
       .post('/notifications/mark-read')
       .send({ notificationIds: [UUID1, UUID2] });
-    // 实测归正：Nest @Post()默认201（mark-read端点无@HttpCode装饰，Swagger注200为文档偏差→P3观察项QA验收注记）
+    // 实测归正：Nest @Post()默认201（mark-read端点无@HttpCode装饰）；Swagger注200已于v1.0.20归正为201（P3-1，scope B）
     expect(res.status).toBe(201);
     expect(svc.markAsRead).toHaveBeenCalledWith([UUID1, UUID2], 'agent-uuid-1');
   });

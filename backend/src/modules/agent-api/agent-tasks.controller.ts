@@ -54,7 +54,7 @@ export class AgentTasksController {
   @Get()
   @RequirePermissions('task:read')
   @ApiOperation({ summary: 'Agent获取任务列表' })
-  @ApiResponse({ status: 200, description: '返回任务列表' })
+  @ApiResponse({ status: 201, description: '返回任务列表' })
   @ApiResponse({ status: 401, description: '未授权' })
   async getTasks(
     @Query() query: QueryAgentTasksDto,
@@ -75,7 +75,7 @@ export class AgentTasksController {
   @Get(':id')
   @RequirePermissions('task:read')
   @ApiOperation({ summary: 'Agent获取任务详情' })
-  @ApiResponse({ status: 200, description: '返回任务详情' })
+  @ApiResponse({ status: 201, description: '返回任务详情' })
   @ApiResponse({ status: 401, description: '未授权' })
   @ApiResponse({ status: 404, description: '任务不存在或无权限' })
   async getTask(

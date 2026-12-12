@@ -67,7 +67,7 @@ export class AgentNotificationsController {
   @Post('read')
   @RequirePermissions('notification:read')
   @ApiOperation({ summary: 'Agent标记通知已读' })
-  @ApiResponse({ status: 200, description: '已标记为已读' })
+  @ApiResponse({ status: 201, description: '已标记为已读' })
   @ApiResponse({ status: 401, description: '未授权' })
   async markAsRead(
     @Body() markReadDto: MarkNotificationsReadDto,

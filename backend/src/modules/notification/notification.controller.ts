@@ -151,7 +151,7 @@ export class NotificationController {
 
   @Post('read-all')
   @ApiOperation({ summary: 'Mark all notifications as read' })
-  @ApiResponse({ status: 200, description: 'All notifications marked as read' })
+  @ApiResponse({ status: 201, description: 'All notifications marked as read' })
   async markAllAsRead(
     @Request() req: any,
   ): Promise<{ count: number }> {
@@ -160,7 +160,7 @@ export class NotificationController {
 
   @Post('mark-read')
   @ApiOperation({ summary: 'Mark specific notifications as read' })
-  @ApiResponse({ status: 200, description: 'Notifications marked as read' })
+  @ApiResponse({ status: 201, description: 'Notifications marked as read' })
   async markAsRead(
     @Body() markAsReadDto: MarkAsReadDto,
     @Request() req: any,
@@ -170,7 +170,7 @@ export class NotificationController {
 
   @Post(':id/read')
   @ApiOperation({ summary: 'Mark notification as read' })
-  @ApiResponse({ status: 200, description: 'Notification marked as read' })
+  @ApiResponse({ status: 201, description: 'Notification marked as read' })
   async markSingleAsRead(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Request() req: any,
