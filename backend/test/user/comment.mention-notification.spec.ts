@@ -83,7 +83,7 @@ describe('CommentService.create → mention notification (套件v3 API-11)', () 
     await svc.create({ id: 'u1', role: 'admin' } as any, {
       taskId: 't1',
       content: 'hi @alice and @bob',
-      mentions: ['u3'],
+      mentions: ['bob'],
     } as any);
 
     expect(notificationSvc.createCommentMentionNotification).toHaveBeenCalledTimes(2);
@@ -104,13 +104,15 @@ describe('CommentService.create → mention notification (套件v3 API-11)', () 
     expect(notificationSvc.createCommentMentionNotification).not.toHaveBeenCalled();
   });
 
-  it('API-11c should_silently_skip_unknown_username_and_still_create_comment', async () => {
+  it('API-11c should_reject_unknown_username_with_400_unknown_mention', async () => {
+    // v1.0.14 P1-recipient正典：拒绝未识别（非静默丢弃）——合流对齐（PM 2026-12-12）
     userRepo.findOne.mockResolvedValue(null);
-    const result = await svc.create({ id: 'u1', role: 'admin' } as any, {
-      taskId: 't1',
-      content: 'hi @ghost',
-    } as any);
-    expect(result).toMatchObject({ id: 'c1' });
+    await expect(
+      svc.create({ id: 'u1', role: 'admin' } as any, {
+        taskId: 't1',
+        content: 'hi @ghost',
+      } as any),
+    ).rejects.toThrow('UNKNOWN_MENTION: ghost');
     expect(notificationSvc.createCommentMentionNotification).not.toHaveBeenCalled();
   });
 
