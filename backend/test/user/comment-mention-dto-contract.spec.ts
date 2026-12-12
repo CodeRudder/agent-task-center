@@ -47,3 +47,19 @@ describe('CreateCommentDto → mentions契约（P1 username数组）', () => {
     expect(errors.some((e) => e.property === 'mentions')).toBe(true);
   });
 });
+
+describe('CreateCommentDto → mentions防滥用上限（architect批准案）', () => {
+  it('DTO-C7 超过20条应拒（ArrayMaxSize防滥用）', () => {
+    const { plainToInstance: p2i } = require('class-transformer');
+    const dto = p2i(CreateCommentDto, { taskId: 't1', content: 'hi', mentions: Array.from({ length: 21 }, (_, i) => `u${i}`) });
+    const errors = validateSync(dto, { whitelist: true });
+    expect(errors.some((e: any) => e.property === 'mentions')).toBe(true);
+  });
+
+  it('DTO-C8 恰20条应通过（边界含）', () => {
+    const { plainToInstance: p2i } = require('class-transformer');
+    const dto = p2i(CreateCommentDto, { taskId: 't1', content: 'hi', mentions: Array.from({ length: 20 }, (_, i) => `u${i}`) });
+    const errors = validateSync(dto, { whitelist: true });
+    expect(errors.filter((e: any) => e.property === 'mentions')).toHaveLength(0);
+  });
+});

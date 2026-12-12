@@ -1,4 +1,4 @@
-import { IsString, IsUUID, IsNotEmpty, IsOptional, IsArray, MaxLength } from 'class-validator';
+import { IsString, IsUUID, IsNotEmpty, IsOptional, IsArray, MaxLength, ArrayMaxSize } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateCommentDto {
@@ -28,7 +28,9 @@ export class CreateCommentDto {
   // v1.0.17 hotfix（PM代位）：mentions=username数组——原IsUUID校验与P1契约错配，
   // FE e9bf4cf提交username在DTO层即400（must be a UUID），service层解析永远不可达。
   // username格式约束交由服务层解析（查无→400 UNKNOWN_MENTION），DTO层仅保IsString。
+  // @ArrayMaxSize(20)：architect批准案防滥用上限（与选择器现实规模匹配）
   @IsString({ each: true })
+  @ArrayMaxSize(20)
   mentions?: string[];
 
   @ApiPropertyOptional({ 
