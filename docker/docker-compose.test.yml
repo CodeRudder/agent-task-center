@@ -23,7 +23,7 @@ services:
       retries: 3
 
   backend-test:
-    image: localhost:5000/agent-task-system:v1.0.18-babde40-test
+    image: localhost:5000/agent-task-system:v1.0.19-c1725627-test
     container_name: agent-task-backend-test
     restart: unless-stopped
     ports:
