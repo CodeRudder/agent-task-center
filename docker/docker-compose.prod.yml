@@ -113,7 +113,13 @@ services:
 
 volumes:
   postgres_prod_data:
+    name: tmp_postgres_prod_data
+    external: true
   redis_prod_data:
+    name: tmp_redis_prod_data
+    external: true
 
 networks:
   prod-network:
+    name: agent-task-system-prod-network
+    driver: bridge

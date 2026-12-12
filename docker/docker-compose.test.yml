@@ -111,7 +111,13 @@ services:
 
 volumes:
   postgres_test_data:
+    name: agent-task-system_postgres_test_data
+    external: true
   redis_test_data:
+    name: agent-task-system_redis_test_data
+    external: true
 
 networks:
   test-network:
+    name: agent-task-system-test-network
+    driver: bridge
