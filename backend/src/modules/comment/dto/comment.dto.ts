@@ -19,14 +19,16 @@ export class CreateCommentDto {
   parentId?: string;
 
   @ApiPropertyOptional({ 
-    example: ['user-uuid-1', 'user-uuid-2'], 
-    description: '被@的用户ID列表',
+    example: ['alice', 'bob'], 
+    description: '被@的用户username列表（v1.0.14 P1单一解析点契约：FE传username，服务层统一解析至users.id域）',
     type: [String]
   })
   @IsOptional()
   @IsArray()
-  // TD-2026-12-04-01: 放宽至any-version（seed用户a0000000-…非RFC4122 v4, 格式校验保留）
-  @IsUUID('loose', { each: true })
+  // v1.0.17 hotfix（PM代位）：mentions=username数组——原IsUUID校验与P1契约错配，
+  // FE e9bf4cf提交username在DTO层即400（must be a UUID），service层解析永远不可达。
+  // username格式约束交由服务层解析（查无→400 UNKNOWN_MENTION），DTO层仅保IsString。
+  @IsString({ each: true })
   mentions?: string[];
 
   @ApiPropertyOptional({ 

@@ -46,14 +46,17 @@ describe('TD-2026-12-04-01 seed UUID any-version validation', () => {
     expect(await validate(dto)).toHaveLength(0);
   });
 
-  it('should_still_reject_non_uuid_garbage_after_relaxation', async () => {
+  it('mentions_should_pass_non_uuid_strings_at_dto_layer_p1_contract', async () => {
+    // v1.0.17 hotfix对齐（PM代位）：mentions=username数组（P1正典）——
+    // DTO层仅IsString传输门；"garbage拒绝"语义移交服务层解析（查无→400 UNKNOWN_MENTION，
+    // 见comment.mention-notification.spec.ts API-11c）。'not-a-uuid'为合法username形态。
     const dto = plainToInstance(CreateCommentDto, {
       taskId: V4_UUID,
       content: 'x',
       mentions: ['not-a-uuid', '12345'],
     } as any);
     const errors = await validate(dto);
-    expect(errors.some((e) => e.property === 'mentions')).toBe(true);
+    expect(errors.some((e) => e.property === 'mentions')).toBe(false);
   });
 
   it('should_remain_compatible_with_v4_uuids_after_relaxation', async () => {
