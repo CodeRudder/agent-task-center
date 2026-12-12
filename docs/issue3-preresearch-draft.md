@@ -70,3 +70,12 @@ FE mention数据源切至此端点；GET /users admin-only策略保持不动（�
 ## 4. 纪律
 - 仅本地分支提交，不push（GitHub侧写入候12-12立项会裁决）；冻结ref零触碰
 - 本v2为细化草案，实现随kickoff scope终裁后展开（mentions端点=领先候选，architect参评）
+
+## 5. 套件v3落码清单（kickoff终裁⑦批准项，2026-12-12随本commit实现）
+- BE实现：findMentions()（user.service.ts：select三字段+where isActive:true+username ASC）＋GET /users/mentions路由（user.controller.ts：无@Roles，全局JwtAuthGuard，裸数组经全局信封=终裁④契约）
+- UT-1~4：user.service.mentions.spec.ts（findAll含username/三字段键集封闭/isActive过滤/空态[]）
+- 路由契约×4：user.controller.mentions.spec.ts（mentions无roles元数据/findAll保admin/裸数组委托/装饰器护栏）
+- API-11×4：comment.mention-notification.spec.ts（逐被提用户送达+收件人断言/不自通知/未知名静默跳过=语义修正：repo无UNKNOWN_MENTION 400/任务缺失404前置）
+- API-12×3：user-summary.projection.spec.ts（六字段键集封闭含displayName/零PII断言/null透传）——BUG-2026-12-12-01 BE侧锚
+- G4：降级FE侧UT mock（dev2域）；G2/G3：FE/E2E（dev2+QA域）；P1口径已内化于UT-2/API-12键集封闭实现
+- 全量回归：345/345 PASS（55 suites），tsc --noEmit零错误
