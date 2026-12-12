@@ -10,6 +10,7 @@ import {
   IsDefined,
   ValidateNested,
   Matches,
+  IsArray,
 } from 'class-validator';
 
 export enum NotificationType {
@@ -102,6 +103,7 @@ export class UpdateNotificationDto {
 
 export class MarkAsReadDto {
   @ApiProperty({ example: ['uuid1', 'uuid2'] })
+  @IsArray() // DTO-H加固(v1.0.19终裁项): 防非数组载荷经each语义整体放行(NR-C5实证缺口)
   @IsUUID('loose', { each: true })
   notificationIds: string[];
 }

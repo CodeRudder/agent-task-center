@@ -45,15 +45,14 @@ describe('B1 NR: POST /notifications/mark-read 契约钉（PM代位批次3）', 
     expect(errs).toHaveLength(0);
   });
 
-  it('NR-C5 非数组载荷行为钉（DTO无@IsArray：单串经each校验=放行——真实缺口记录，DTO-H加固候选）', () => {
-    // 实证：@IsUUID(each:true)对单串按整体校验=通过（class-validator each语义）。
-    // FE真形状恒为数组（notification.service.ts L51），运行时无触发路径；
-    // 但DTO层缺@IsArray=防御缺口——钉此行为防将来误以为已拒，登记DTO-H加固backlog。
+  it('NR-C5 非数组载荷拒（DTO-H加固后：@IsArray拒绝单串等非数组形状）', () => {
+    // DTO-H加固(v1.0.19)：+@IsArray后原each语义单串放行缺口闭合，钉改拒断言（与实现同commit原子）。
     const dto = plainToInstance(MarkAsReadDto, {
       notificationIds: '3f2a7c90-1111-4e2b-8c3d-9a1b2c3d4e5f',
     });
     const errs = validateSync(dto, OPTS);
-    expect(errs).toHaveLength(0);
+    expect(errs.length).toBeGreaterThan(0);
+    expect(errs.some(e => e.property === 'notificationIds')).toBe(true);
   });
 
   it('NR-C6 幽灵键拒（forbidNonWhitelisted：markAll/force额外键）', () => {
