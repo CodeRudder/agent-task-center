@@ -26,6 +26,13 @@ describe('resolvePagination (compat端点守卫, C2)', () => {
     }
   });
 
+  it('d_pg_1_should_400_nan_boundary_never_default (NaN不可区分缺省注入vs显式垃圾)', () => {
+    // QA R1: 全局pipe transform会向number型@Query缺省注入NaN——helper对NaN必须400
+    // （修NaN→default会同时放行显式垃圾; 端点侧以string型@Query根治, NaN恒非法）
+    expect(() => resolvePagination(NaN, 20)).toThrow(BadRequestException);
+    expect(() => resolvePagination(1, NaN)).toThrow(BadRequestException);
+  });
+
   it('npf_pg_4_should_clamp_page_below_1_and_400_non_integer_page', () => {
     expect(resolvePagination(0, 20).page).toBe(1);
     expect(resolvePagination(-1, 20).page).toBe(1);

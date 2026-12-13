@@ -198,8 +198,8 @@ export class TaskController {
   @ApiQuery({ name: "pageSize", required: false, type: Number })
   async getTaskComments(
     @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
-    @Query("page") page?: number,
-    @Query("pageSize") pageSize?: number,
+    @Query("page") page?: string, // D-PG-1: string型防pipe缺省注入NaN（QA R1 18e08f8c）
+    @Query("pageSize") pageSize?: string,
   ): Promise<{ total: number; page: number; pageSize: number; comments: any[] }> {
     // v1.0.21 C4: compat端点守卫化（原裸Number无上限=无界take）——C2钳制口径
     const { page: p, pageSize: ps } = resolvePagination(page, pageSize);
@@ -212,8 +212,8 @@ export class TaskController {
   @ApiQuery({ name: "limit", required: false, type: Number })
   async getTaskHistory(
     @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
-    @Query("page") page?: number,
-    @Query("limit") limit?: number,
+    @Query("page") page?: string, // D-PG-1: 同上
+    @Query("limit") limit?: string,
   ): Promise<any> {
     // 返回状态历史作为任务历史
     // v1.0.21 C4: compat端点守卫化（C2钳制口径）
