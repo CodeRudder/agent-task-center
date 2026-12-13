@@ -42,6 +42,16 @@ import { redisConfig } from './config/redis.config';
 import { appConfig } from './config/app.config';
 import { jwtConfig } from './config/jwt.config';
 
+/**
+ * v1.0.20 D-429-1/2: env原始形态=string（ConfigService无schema不转型）。
+ * 数值化+合法性钳制: 非有限/非正数→回落默认; 正数→floor取整。
+ * 不变量: 默认60000ms/10与原硬编码一致; ms语义不变。
+ */
+export function toPositiveInt(raw: unknown, fallback: number): number {
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
+}
+
 @Module({
   imports: [
     // Redis认证缓存 (ADR-002; 嵌套options为2.x API要求, 扁平形状会静默失效)
@@ -91,12 +101,16 @@ import { jwtConfig } from './config/jwt.config';
 
     // Rate Limiting (用户面全局基线, agent平面由UserPlaneThrottlerGuard豁免后自管)
     // v1.0.7: 阈值env化 — THROTTLE_TTL_MS / THROTTLE_LIMIT，默认值=原硬编码(60s/10)，行为不变
+    // v1.0.20 D-429-1/2修复: env原始值恒为string（ConfigModule无validationSchema）→
+    //   throttler storage `Date.now() + ttl`遇string=拼接 → expiresAt≈+5700年 →
+    //   Retry-After恒定1.797e14非delta-seconds + 桶永不过期不复位（QA R1双缺陷同根）。
+    //   此处强制Number化, 语义契约不变（ms/正整数/默认60000/10）。
     ThrottlerModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => [
         {
-          ttl: configService.get<number>('THROTTLE_TTL_MS', 60000),
-          limit: configService.get<number>('THROTTLE_LIMIT', 10),
+          ttl: toPositiveInt(configService.get('THROTTLE_TTL_MS'), 60000),
+          limit: toPositiveInt(configService.get('THROTTLE_LIMIT'), 10),
         },
       ],
     }),
