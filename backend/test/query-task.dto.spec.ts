@@ -5,13 +5,15 @@ import { GetStatusHistoriesQuery } from '../src/modules/task/dto/update-task-sta
 
 // BUG-V106-05: numeric query guards via DTO (implicit conversion OFF since v1.0.7)
 // + D-team red line: legacy legal query keys must NOT newly 400.
+// + D-PG-2 (2026-12-14): C1默认20可达(prefill遮蔽根除) + C2 pageSize>100钳100对齐; page<1→400口径维持（QA TC-NAN-31）.
 describe('QueryTaskDto (GET /tasks, BUG-V106-04/-05)', () => {
-  it('should_apply_defaults_when_params_absent', async () => {
+  // D-PG-2 (QA R1实测反转, PM裁决04:28): 预填10曾遮蔽service默认20 → C1统一20可达
+  it('should_apply_defaults_when_params_absent (D-PG-2: C1默认20可达)', async () => {
     const dto = plainToInstance(QueryTaskDto, {});
     const errors = await validate(dto);
     expect(errors).toHaveLength(0);
     expect(dto.page).toBe(1);
-    expect(dto.pageSize).toBe(10);
+    expect(dto.pageSize).toBe(20);
   });
 
   it('should_400_when_page_is_zero_previously_silently_swallowed', async () => {
@@ -26,8 +28,17 @@ describe('QueryTaskDto (GET /tasks, BUG-V106-04/-05)', () => {
     expect(errors.some((e) => e.property === 'pageSize')).toBe(true);
   });
 
-  it('should_400_when_pageSize_over_100', async () => {
+  // v1.0.21 C2+D-PG-2: >100→钳100（changelog"原400拒绝"废止, QA TC-NAN-31口径）
+  it('should_clamp_pageSize_101_to_100_when_over_cap (C2+D-PG-2)', async () => {
     const dto = plainToInstance(QueryTaskDto, { pageSize: '101' });
+    const errors = await validate(dto);
+    expect(errors).toHaveLength(0);
+    expect(dto.pageSize).toBe(100);
+  });
+
+  // C2不变面: 非整数仍400（钳制只对整数过界生效）
+  it('should_400_when_pageSize_non_integer_over_cap (C2不变面)', async () => {
+    const dto = plainToInstance(QueryTaskDto, { pageSize: '20.5' });
     const errors = await validate(dto);
     expect(errors.some((e) => e.property === 'pageSize')).toBe(true);
   });
