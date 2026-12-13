@@ -1,4 +1,5 @@
 import { Type } from 'class-transformer';
+import { ClampPageTransform, ClampPageSizeTransform } from '../../../common/utils/pagination.util';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsString,
@@ -11,6 +12,8 @@ import {
   ValidateNested,
   Matches,
   IsArray,
+  IsInt,
+  Min,
 } from 'class-validator';
 
 export enum NotificationType {
@@ -76,15 +79,22 @@ export class QueryNotificationDto {
   @IsEnum(NotificationType)
   type?: NotificationType;
 
+  // v1.0.21 C2/C4: 补守卫（原裸@Type无Int/Min/Max=无界take缺口NPF-PG-5）——非整数→400, <1钳1
   @ApiPropertyOptional({ example: 1, default: 1 })
   @IsOptional()
   @Type(() => Number)
-  page?: number;
+  @ClampPageTransform()
+  @IsInt()
+  page?: number = 1;
 
-  @ApiPropertyOptional({ example: 10, default: 10 })
+  // v1.0.21 C1/C2: 默认20（原service层10）; >100钳100; <1/非整数→400（原不设防）
+  @ApiPropertyOptional({ example: 20, default: 20 })
   @IsOptional()
   @Type(() => Number)
-  pageSize?: number;
+  @ClampPageSizeTransform()
+  @IsInt()
+  @Min(1)
+  pageSize?: number = 20;
 }
 
 export class UpdateNotificationDto {

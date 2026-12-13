@@ -206,7 +206,8 @@ export class NotificationService {
     userId: string,
     queryDto: QueryNotificationDto,
   ): Promise<{ items: Notification[]; total: number }> {
-    const { status, type, page = 1, pageSize = 10 } = queryDto;
+    // v1.0.21 C1: 默认pageSize 10→20（统一契约）
+    const { status, type, page = 1, pageSize = 20 } = queryDto;
 
     const queryBuilder = this.notificationRepository
       .createQueryBuilder("notification")

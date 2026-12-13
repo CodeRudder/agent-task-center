@@ -11,6 +11,7 @@ import { BadRequestException,
   Query,
   ParseUUIDPipe,
 } from "@nestjs/common";
+import { resolvePagination } from '../../common/utils/pagination.util';
 import {
   ApiTags,
   ApiBearerAuth,
@@ -200,11 +201,9 @@ export class TaskController {
     @Query("page") page?: number,
     @Query("pageSize") pageSize?: number,
   ): Promise<{ total: number; page: number; pageSize: number; comments: any[] }> {
-    return this.commentService.findByTaskId(
-      id,
-      page ? Number(page) : 1,
-      pageSize ? Number(pageSize) : 20,
-    );
+    // v1.0.21 C4: compat端点守卫化（原裸Number无上限=无界take）——C2钳制口径
+    const { page: p, pageSize: ps } = resolvePagination(page, pageSize);
+    return this.commentService.findByTaskId(id, p, ps);
   }
 
   @Get(":id/history")
@@ -217,11 +216,9 @@ export class TaskController {
     @Query("limit") limit?: number,
   ): Promise<any> {
     // 返回状态历史作为任务历史
-    return this.taskService.getStatusHistories(
-      id,
-      page || 1,
-      limit || 20,
-    );
+    // v1.0.21 C4: compat端点守卫化（C2钳制口径）
+    const { page: p, pageSize: ps } = resolvePagination(page, limit);
+    return this.taskService.getStatusHistories(id, p, ps);
   }
 
   @Delete(":id")

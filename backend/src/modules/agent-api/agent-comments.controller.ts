@@ -1,4 +1,5 @@
 import { Public } from '../../common/decorators/public.decorator';
+import { resolvePagination } from '../../common/utils/pagination.util';
 import { AgentRateLimitGuard } from '../../common/guards/agent-rate-limit.guard';
 import {
   Controller,
@@ -80,10 +81,12 @@ export class AgentCommentsController {
       throw new ForbiddenException('只能查看自己任务的评论');
     }
 
+    // v1.0.21 C4: agent面同守卫（C2钳制口径）
+    const { page: p, pageSize: ps } = resolvePagination(query.page, query.pageSize);
     const result = await this.commentService.findByTaskId(
       taskId,
-      query.page ? Number(query.page) : 1,
-      query.pageSize ? Number(query.pageSize) : 20,
+      p,
+      ps,
     ); // theirs签名(taskId, page, pageSize)
 
     return {

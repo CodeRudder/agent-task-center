@@ -72,16 +72,25 @@ describe('QueryTaskDto (GET /tasks, BUG-V106-04/-05)', () => {
 });
 
 describe('GetStatusHistoriesQuery numeric guards (BUG-V106-05 same-domain)', () => {
-  it('should_400_when_page_negative', async () => {
+  // v1.0.21 C2混合钳制（预研简报51214459+PM GO 13:52）: 合法但过界=钳制放行, 非法=400
+  it('should_clamp_page_negative_to_1_v1021_c2', async () => {
     const dto = plainToInstance(GetStatusHistoriesQuery, { page: '-1' });
     const errors = await validate(dto);
-    expect(errors.some((e) => e.property === 'page')).toBe(true);
+    expect(errors).toHaveLength(0);
+    expect(dto.page).toBe(1); // page<1→钳1（原@Min(1)拒绝）
   });
 
-  it('should_400_when_limit_over_100', async () => {
+  it('should_clamp_limit_over_100_to_cap_v1021_c2', async () => {
     const dto = plainToInstance(GetStatusHistoriesQuery, { limit: '101' });
     const errors = await validate(dto);
-    expect(errors.some((e) => e.property === 'limit')).toBe(true);
+    expect(errors).toHaveLength(0);
+    expect(dto.limit).toBe(100); // >100→钳100（原@Max(100)拒绝）
+  });
+
+  it('should_400_when_limit_non_integer_v1021_c2', async () => {
+    const dto = plainToInstance(GetStatusHistoriesQuery, { limit: '20.5' });
+    const errors = await validate(dto);
+    expect(errors.some((e) => e.property === 'limit')).toBe(true); // 非整数仍拒
   });
 
   it('should_pass_valid_pagination', async () => {

@@ -1,3 +1,4 @@
+import { resolvePagination } from '../../common/utils/pagination.util';
 import {
   Controller,
   Get,
@@ -40,11 +41,9 @@ export class CommentController {
     @Query('page') page: string = '1',
     @Query('pageSize') pageSize: string = '20',
   ) {
-    return await this.commentService.findByTaskId(
-      taskId,
-      parseInt(page, 10),
-      parseInt(pageSize, 10),
-    );
+    // v1.0.21 C4: 守卫化（原parseInt NaN→500路径 + 无上限）——C2钳制口径
+    const { page: p, pageSize: ps } = resolvePagination(page, pageSize);
+    return await this.commentService.findByTaskId(taskId, p, ps);
   }
 
   // 更新评论
