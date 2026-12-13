@@ -33,6 +33,24 @@ describe('resolvePagination (compat端点守卫, C2)', () => {
     expect(() => resolvePagination(1, NaN)).toThrow(BadRequestException);
   });
 
+  it('d_pg_1_runtime_should_400_when_transform_injects_nan_into_handler (运行时缺口钉, PM令③)', async () => {
+    // 模拟transform:true注入路径: 直调controller传NaN实参（=pipe向number型缺省注入后的形态）
+    // 断言端点层400而非静默default——若未来有人把@Query改回number型, 此钉即炸
+    const { TaskController } = require('../../src/modules/task/task.controller');
+    const taskStub = { getStatusHistories: jest.fn(), findAll: jest.fn() };
+    const commentStub = { findByTaskId: jest.fn() };
+    const ctrl = new TaskController(taskStub as unknown as never, commentStub as unknown as never);
+    await expect(
+      ctrl.getTaskComments('8f01f8e3-8dde-407f-ab1b-0819a33c1fab', NaN as unknown as string, NaN as unknown as string),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      ctrl.getTaskHistory('8f01f8e3-8dde-407f-ab1b-0819a33c1fab', NaN as unknown as string, NaN as unknown as string),
+    ).rejects.toThrow(BadRequestException);
+    // 对照: string型在役形态（缺省undefined=pipe未注入）→默认1/20正常路径
+    await ctrl.getTaskComments('8f01f8e3-8dde-407f-ab1b-0819a33c1fab');
+    expect(commentStub.findByTaskId).toHaveBeenLastCalledWith('8f01f8e3-8dde-407f-ab1b-0819a33c1fab', 1, 20);
+  });
+
   it('npf_pg_4_should_clamp_page_below_1_and_400_non_integer_page', () => {
     expect(resolvePagination(0, 20).page).toBe(1);
     expect(resolvePagination(-1, 20).page).toBe(1);
