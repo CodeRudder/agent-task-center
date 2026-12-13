@@ -80,7 +80,7 @@ export class TaskController {
   @ApiQuery({ name: 'sortOrder', required: false, description: 'Sort order: ASC, DESC (default: DESC)' })
   async findIncremental(
     @Query('since') since?: string,
-    @Query('limit') limit?: number,
+    @Query('limit') limit?: string, // D-PG-1同型根治: string型防全局pipe对缺省number型@Query注入NaN（遗留池"incremental limit同型"，实证: 无参limit被注入NaN→恒400不default）
     @Query('status') status?: TaskStatus,
     @Query('priority') priority?: string,
     @Query('assigneeId') assigneeId?: string,
@@ -88,6 +88,7 @@ export class TaskController {
     @Query('sortOrder') sortOrder?: 'ASC' | 'DESC',
   ): Promise<{ data: Task[]; hasMore: boolean; nextCursor: string | null }> {
     // BUG-V106-05 same-domain closure: negative/non-int limit previously hit skip/take -> 500
+    // D-PG-1同型: absent -> undefined -> default 20; 显式空串/垃圾/NaN恒400不default（区分度保住）
     const parsedLimit = limit === undefined ? 20 : Number(limit);
     if (!Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > 100) {
       throw new BadRequestException('limit must be an integer between 1 and 100');
