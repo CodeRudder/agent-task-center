@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { TaskController } from '../src/modules/task/task.controller';
 import { TaskService } from '../src/modules/task/services/task.service';
+import { TaskStatus, TaskPriority } from '../src/modules/task/entities/task.entity';
 
 /**
  * D-PG-1同型根治合同钉（遗留池 "incremental limit同型注入"）:
@@ -78,5 +79,32 @@ describe('TaskController.findIncremental limit contract (D-PG-1 same-type cure)'
     await expect(
       controller.findIncremental(undefined, '2.5'),
     ).rejects.toThrow(BadRequestException);
+  });
+
+  // TC-NAN-15 合法边界: 1与max(100)全200透传（五判据之四）
+  it('should_passthrough_boundary_limits_1_and_100_when_given', async () => {
+    await controller.findIncremental(undefined, '1');
+    expect(svc.findIncremental).toHaveBeenLastCalledWith(
+      expect.objectContaining({ limit: 1 }),
+    );
+    await controller.findIncremental(undefined, '100');
+    expect(svc.findIncremental).toHaveBeenLastCalledWith(
+      expect.objectContaining({ limit: 100 }),
+    );
+  });
+
+  // TC-NAN-16 cursor不变式: since+limit组合, limit按解析值透传, cursor语义不动
+  it('should_passthrough_since_with_parsed_limit_when_cursor_combo', async () => {
+    const r = await controller.findIncremental('2026-12-13T00:00:00Z', '7', TaskStatus.TODO, 'low', 'assignee-x', 'createdAt', 'ASC');
+    expect(svc.findIncremental).toHaveBeenLastCalledWith({
+      since: '2026-12-13T00:00:00Z',
+      limit: 7,
+      status: TaskStatus.TODO,
+      priority: 'low',
+      assigneeId: 'assignee-x',
+      sortBy: 'createdAt',
+      sortOrder: 'ASC',
+    });
+    expect(r).toEqual({ data: [], hasMore: false, nextCursor: null });
   });
 });

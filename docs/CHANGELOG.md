@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.0.22-prep（加固线·进行中, 2026-12-14, 分支feature/v1022-incremental-limit）
+
+### Fixed
+- D-PG-1同型根治（遗留池"incremental limit同型注入"）: `GET /tasks/incremental` param级`@Query('limit')`由number型改string型——全局pipe transform:true曾向缺省number型注入NaN，无参调用恒400（Swagger承诺default 20落空）。修法同b6b10bb口径：absent→undefined→默认20；显式空串/垃圾/NaN恒400不default（区分度保住）；limit<1/>100/非整数→400（不变式：cursor端点不做C2钳制维持）。合同钉test/task.controller.incremental-limit.spec.ts 9/9（含TC-NAN-15边界1/100、TC-NAN-16 since+limit组合透传），全量回归68套件/432用例PASS
+
 ## v1.0.21（pageSize统一契约, 2026-12-13, 分支feature/v1021-pagesize）
 
 ### Changed（对外注记, 供API消费者）
