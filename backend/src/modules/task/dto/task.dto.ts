@@ -10,6 +10,7 @@ import {
   Length,
 } from 'class-validator';
 import { Transform, Type } from 'class-transformer';
+import { ClampPageSizeTransform } from '../../../common/utils/pagination.util';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   Validate,
@@ -165,6 +166,7 @@ export class UpdateProgressDto {
  * Strict 400 applies ONLY to consumed params:
  *   - page/pageSize: @Type(Number) + int + 1..100 (BUG-V106-05: -5 previously -> 500
  *     via skip/take; page=0 previously silently swallowed to 1 -> now 400, approved)
+ *   - v1.0.21 C2+D-PG-2: pageSize>100→钳100（@Max拒绝废止）; 缺省pageSize=20（C1统一）
  *   - status/priority: enum (BUG-V106-04: priority was never bound before v1.0.7)
  *
  * NOTE: do NOT put the PATCH-immutability status constraint here — on GET,
@@ -203,13 +205,16 @@ export class QueryTaskDto {
   @Min(1)
   page?: number = 1;
 
-  @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 10 })
+  // D-PG-2 (QA R1实测反转, PM裁决04:28): 类字段预填10曾遮蔽service默认20(C1死代码)——预填改20对齐C1;
+  // C2钳制对齐(v1.0.21 changelog"pageSize>100→钳100, 原400拒绝"): @Max(100)→ClampPageSizeTransform,
+  // 非整数/<1仍400（@IsInt/@Min守卫不变）; 显式传参客户端零影响。
+  @ApiPropertyOptional({ minimum: 1, default: 20 })
   @IsOptional()
   @Type(() => Number)
+  @ClampPageSizeTransform()
   @IsInt()
   @Min(1)
-  @Max(100)
-  pageSize?: number = 10;
+  pageSize?: number = 20;
 
   // ---- accepted-and-ignored legacy surface (previously legal, must stay non-400) ----
   // TODO(frontend A2 cleanup, FE batch): remove these 4 passthrough fields once
