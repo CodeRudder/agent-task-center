@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.0.22-prep（BE加固线, 2026-12-14, 分支feature/v1022-be-hardening）
+
+### Fixed
+- D-PG-2（QA R1实测反转, PM裁决04:28）: `GET /tasks` QueryTaskDto类字段预填`pageSize=10`曾遮蔽service默认20（C1死代码，无参实测回显10与v1.0.21 changelog口径失真）——预填改20对齐C1统一；`pageSize>100`由@Max(100)拒绝改为ClampPageSizeTransform钳100（C2"原400拒绝"废止兑现）；非整数/<1仍400、page<1→400口径维持（QA TC-NAN-31）。钉test/query-task.dto.spec.ts（默认20/钳101→100/20.5→400/0→400），全量回归68套件/468用例PASS
+- ①progress presence-gate（cherry-pick v12链5fb20a8/647ae0a→60b7e1b/a05bbb9）: CreateTaskDto/UpdateTaskDto显式`progress:null`由SET progress=NULL 500面改400结构化拒收（PROGRESS_REQUIRED, BUG-V106-01同源缺口堵口）；absent不误伤
+- ②XSS precision（cherry-pick v12链49bc2e1/b46cb49/1fff521→07622b1/0940c77/f2a3b28）: xss-guard中间件（模式A写body拒收）取代xss-filter——prose误伤解除（"JavaScript: The Definitive Guide"透传）、`&colon;`attr/scheme位堵口、双层编码decode管线拦截；script/onerror/data:text/html面维持400
 ## v1.0.21（pageSize统一契约, 2026-12-13, 分支feature/v1021-pagesize）
 
 ### Changed（对外注记, 供API消费者）
