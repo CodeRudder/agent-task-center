@@ -5,23 +5,10 @@ services:
     image: localhost:5000/agent-task-system:v1.0.21-34c633b-prod
     container_name: agent-task-backend-prod
     restart: unless-stopped
-    # 不对外暴露端口，只在内网访问
-    expose:
-      - "3000"
-    environment:
-      NODE_ENV: production
-      PORT: 3000
-      API_PREFIX: api/v1
-      CORS_ORIGIN: http://localhost:5173,http://localhost:5100
-      DB_HOST: postgres-prod
-      DB_PORT: 5432
-      DB_USERNAME: admin
-      DB_PASSWORD: admin123
-      DB_DATABASE: agent_task_prod
-      REDIS_HOST: redis-prod
-      REDIS_PORT: 6379
-      JWT_SECRET: prod-secret-key
-      JWT_EXPIRATION: 7d
+    ports:
+      - "3001:3000"
+    env_file:
+      - ./prod.env
     networks:
       - prod-network
     depends_on:
@@ -39,9 +26,8 @@ services:
     image: localhost:5000/agent-task-frontend:v1.0.21-26be222-prod
     container_name: agent-task-frontend-prod
     restart: unless-stopped
-    # 不对外暴露端口，只在内网访问
-    expose:
-      - "80"
+    ports:
+      - "3101:80"
     environment:
       PORT: 80
       BACKEND_UPSTREAM: agent-task-backend-prod
@@ -80,27 +66,28 @@ services:
     container_name: agent-task-postgres-prod
     restart: unless-stopped
     environment:
-      POSTGRES_USER: admin
-      POSTGRES_PASSWORD: admin123
-      POSTGRES_DB: agent_task_prod
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
     ports:
-      - "5435:5432"
+      - "5434:5432"
     volumes:
       - postgres_prod_data:/var/lib/postgresql/data
     networks:
       - prod-network
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U admin"]
+      test: ["CMD-SHELL", "pg_isready -U prod_admin"]
       interval: 10s
       timeout: 5s
       retries: 5
 
   redis-prod:
     image: redis:7-alpine
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}"]
     container_name: agent-task-redis-prod
     restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "6381:6379"
     volumes:
       - redis_prod_data:/data
     networks:
