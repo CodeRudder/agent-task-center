@@ -54,7 +54,7 @@ export class AgentTasksController {
   @Get()
   @RequirePermissions('task:read')
   @ApiOperation({ summary: 'Agent获取任务列表' })
-  @ApiResponse({ status: 201, description: '返回任务列表' })
+  @ApiResponse({ status: 200, description: '返回任务列表' })
   @ApiResponse({ status: 401, description: '未授权' })
   async getTasks(
     @Query() query: QueryAgentTasksDto,
@@ -75,7 +75,7 @@ export class AgentTasksController {
   @Get(':id')
   @RequirePermissions('task:read')
   @ApiOperation({ summary: 'Agent获取任务详情' })
-  @ApiResponse({ status: 201, description: '返回任务详情' })
+  @ApiResponse({ status: 200, description: '返回任务详情' })
   @ApiResponse({ status: 401, description: '未授权' })
   @ApiResponse({ status: 404, description: '任务不存在或无权限' })
   async getTask(
@@ -124,7 +124,7 @@ export class AgentTasksController {
   @Post(':id/start')
   @RequirePermissions('task:update')
   @ApiOperation({ summary: 'Agent开始任务' })
-  @ApiResponse({ status: 200, description: '任务已开始' })
+  @ApiResponse({ status: 201, description: '任务已开始' })
   @ApiResponse({ status: 401, description: '未授权' })
   @ApiResponse({ status: 403, description: '只能开始自己的任务' })
   async startTask(
@@ -153,7 +153,7 @@ export class AgentTasksController {
   @Post(':id/complete')
   @RequirePermissions('task:update')
   @ApiOperation({ summary: 'Agent完成任务' })
-  @ApiResponse({ status: 200, description: '任务已完成' })
+  @ApiResponse({ status: 201, description: '任务已完成' })
   @ApiResponse({ status: 401, description: '未授权' })
   @ApiResponse({ status: 403, description: '只能完成自己的任务' })
   async completeTask(
