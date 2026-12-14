@@ -99,11 +99,11 @@ export class NotificationController {
 
   @Get()
   @ApiOperation({ summary: 'Get all notifications for current agent' })
-  @ApiResponse({ status: 200, description: 'Notifications retrieved successfully' })
+  @ApiResponse({ status: 200, description: 'Notifications retrieved successfully. Body: {items, total, page, pageSize} — page/pageSize echo the effective values (v1.0.23 F1, aligned with GET /tasks NPF-PG-1)' })
   async findAll(
     @Request() req: any,
     @Query() queryDto: QueryNotificationDto,
-  ): Promise<{ items: Notification[]; total: number }> {
+  ): Promise<{ items: Notification[]; total: number; page: number; pageSize: number }> {
     return this.notificationService.findAll(req.user.id, queryDto);
   }
 
