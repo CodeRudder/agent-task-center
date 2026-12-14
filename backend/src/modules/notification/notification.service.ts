@@ -205,7 +205,12 @@ export class NotificationService {
   async findAll(
     userId: string,
     queryDto: QueryNotificationDto,
-  ): Promise<{ items: Notification[]; total: number; page: number; pageSize: number }> {
+  ): Promise<{
+    items: Notification[];
+    total: number;
+    page: number;
+    pageSize: number;
+  }> {
     // v1.0.21 C1: 默认pageSize 10→20（统一契约）
     // v1.0.23 F1 AC7注记（预研aa4cf107裁定）: user-plane生效默认=DTO预填20；此处解构默认20为
     // agent-plane等无预填调用方的安全网——双源同值遮蔽无害（≠D-PG-2的10≠20型），PM裁定维持现状不强单源化
@@ -240,7 +245,12 @@ export class NotificationService {
       .getMany();
 
     // v1.0.23 F1回显（NPF-PG-1对位, tasks面task.service.ts:155同款模式）: page/pageSize=skip/take实际执行值
-    return { items: items.map((n) => this.projectSender(n)), total, page, pageSize };
+    return {
+      items: items.map((n) => this.projectSender(n)),
+      total,
+      page,
+      pageSize,
+    };
   }
 
   async findOne(id: string, userId: string): Promise<Notification> {
