@@ -51,7 +51,7 @@ export class CommentService {
   // 创建评论
   async create(subject: TaskAccessSubject, createCommentDto: CreateCommentDto): Promise<Comment> {
     const userId = subject.id;
-    const { taskId, content, parentId, mentions, notifyUsers } = createCommentDto;
+    const { taskId, content, parentId, mentions } = createCommentDto;
 
     // TD-003/T1: 评论写面同谓 — 无任务访问权者不得在任何任务下落评论
     const targetTask = await this.dataSource.manager.findOne(Task, { where: { id: taskId } });

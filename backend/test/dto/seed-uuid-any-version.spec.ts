@@ -8,7 +8,8 @@ import { SetDependenciesDto } from '../../src/modules/task/dto/task-dependency.d
 /**
  * TD-2026-12-04-01: seed用户ID（a0000000-…模式）非RFC4122 v4, 原@IsUUID('4')在validation层即拒。
  * 修复: 8处@IsUUID('4',{each:true})放宽为@IsUUID('loose',{each:true})——纯RFC4122形状校验, 版本字节不限('all'仍钳[1-8]版本位, seed 0000版被拒, 实证后选loose)。
- * 锁: seed-pattern ID可过全部原v4钉死面（mentions/notifyUsers/notificationIds/tagIds/taskIds/dependsOnTaskIds）;
+ * 锁: seed-pattern ID可过全部原v4钉死面（mentions/notificationIds/tagIds/taskIds/dependsOnTaskIds）;
+ *     [F4卫生批] notify-users死字段已删（12-12裁定service零消费+FE零引用）, 移出钉死面;
  *     非UUID垃圾值仍拒（校验弱化≠取消）。
  */
 const SEED_USER = 'a0000000-0000-0000-0000-000000000001';
@@ -16,12 +17,11 @@ const SEED_AGENT = 'b0000000-0000-0000-0000-000000000002';
 const V4_UUID = '88685f86-6f08-496b-a95f-2db11dced3e1';
 
 describe('TD-2026-12-04-01 seed UUID any-version validation', () => {
-  it('should_accept_seed_user_ids_in_comment_mentions_and_notify_users', async () => {
+  it('should_accept_seed_user_ids_in_comment_mentions', async () => {
     const dto = plainToInstance(CreateCommentDto, {
       taskId: V4_UUID,
       content: 'hello',
       mentions: [SEED_USER, SEED_AGENT],
-      notifyUsers: [SEED_USER],
     } as any);
     const errors = await validate(dto);
     expect(errors).toHaveLength(0);
@@ -64,7 +64,6 @@ describe('TD-2026-12-04-01 seed UUID any-version validation', () => {
       taskId: V4_UUID,
       content: 'x',
       mentions: [V4_UUID],
-      notifyUsers: [V4_UUID],
     } as any);
     expect(await validate(dto)).toHaveLength(0);
   });

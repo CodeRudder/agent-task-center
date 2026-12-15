@@ -33,15 +33,6 @@ export class CreateCommentDto {
   @ArrayMaxSize(20)
   mentions?: string[];
 
-  @ApiPropertyOptional({ 
-    example: ['user-uuid-1', 'user-uuid-2'], 
-    description: '需要通知的用户ID列表',
-    type: [String]
-  })
-  @IsOptional()
-  @IsArray()
-  @IsUUID('loose', { each: true })
-  notifyUsers?: string[];
 }
 
 export class UpdateCommentDto {
