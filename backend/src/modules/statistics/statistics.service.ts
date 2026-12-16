@@ -161,7 +161,7 @@ export class StatisticsService {
       endDate = new Date(query.endDate);
     } else if (query.timeRange) {
       const now = new Date();
-      endDate = now;
+      endDate = new Date(now); // FIX(v1023-f3): clone to decouple endDate from startDate base mutated below
       switch (query.timeRange) {
         case 'today':
           startDate = new Date(now.setHours(0, 0, 0, 0));

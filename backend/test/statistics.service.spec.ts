@@ -174,14 +174,9 @@ describe('StatisticsService.getTaskStatistics (F3-T2)', () => {
     expect(params.startDate).toBeInstanceOf(Date);
     expect(params.endDate).toBeInstanceOf(Date);
     const diffDays = (params.endDate.getTime() - params.startDate.getTime()) / 86_400_000;
-    // KNOWN BUG discovered by this pin (src fix deferred — zero-src-change line):
-    // parseQuery assigns endDate = now, then mutates the SAME Date via
-    // now.setDate(now.getDate() - 7) to build startDate, so both references
-    // collapse to the same instant and derived ranges are currently empty
-    // (diffDays === 0 instead of 7). Pin kept durable across the fix:
-    // 0 <= diff <= 7.1 passes pre-fix (0) and post-fix (~7).
-    // Reported to PM/architect for a follow-up src line; tighten to start < end once fixed.
-    expect(diffDays).toBeGreaterThanOrEqual(0);
+    // Red/green pin: red before fix (endDate shared reference mutated in place, diff===0),
+    // green after fix/v1023-f3 (endDate cloned at parseQuery entry, 7-day rolling window).
+    expect(diffDays).toBeGreaterThanOrEqual(6.9);
     expect(diffDays).toBeLessThanOrEqual(7.1);
   });
 });
