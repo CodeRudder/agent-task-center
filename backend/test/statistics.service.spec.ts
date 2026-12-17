@@ -179,6 +179,79 @@ describe('StatisticsService.getTaskStatistics (F3-T2)', () => {
     expect(diffDays).toBeGreaterThanOrEqual(6.9);
     expect(diffDays).toBeLessThanOrEqual(7.1);
   });
+
+  it('should_derive_today_range_from_midnight_to_now', async () => {
+    const repo = makeRepo([]);
+    const svc = await buildService(repo);
+    await svc.getTaskStatistics({ timeRange: StatisticsTimeRange.TODAY });
+    expect(repo.qb.andWhere).toHaveBeenCalledTimes(1);
+    const [sql, params] = repo.qb.andWhere.mock.calls[0];
+    expect(sql).toBe(BETWEEN);
+    expect(params.startDate).toBeInstanceOf(Date);
+    expect(params.endDate).toBeInstanceOf(Date);
+    const diffDays = (params.endDate.getTime() - params.startDate.getTime()) / 86_400_000;
+    // Red/green pin: strict lower bound IS the redness proof — reverting fix/v1023-f3
+    // (endDate shared reference mutated to midnight) yields diff===0 → red here.
+    // Upper bound <1d locks the midnight..now window.
+    // Theoretical flake window: local midnight 00:00:00.000 instant only (~1e-8/run);
+    // host TZ Asia/Shanghai has no DST, zero practical risk.
+    // Midnight h/m/s/ms zero assertions below are a semantic lock, NOT a redness basis.
+    expect(diffDays).toBeGreaterThan(0);
+    expect(diffDays).toBeLessThan(1);
+    expect(params.startDate.getHours()).toBe(0);
+    expect(params.startDate.getMinutes()).toBe(0);
+    expect(params.startDate.getSeconds()).toBe(0);
+    expect(params.startDate.getMilliseconds()).toBe(0);
+  });
+
+  it('should_derive_month_range_as_rolling_one_month_window', async () => {
+    const repo = makeRepo([]);
+    const svc = await buildService(repo);
+    await svc.getTaskStatistics({ timeRange: StatisticsTimeRange.MONTH });
+    expect(repo.qb.andWhere).toHaveBeenCalledTimes(1);
+    const [sql, params] = repo.qb.andWhere.mock.calls[0];
+    expect(sql).toBe(BETWEEN);
+    expect(params.startDate).toBeInstanceOf(Date);
+    expect(params.endDate).toBeInstanceOf(Date);
+    const diffDays = (params.endDate.getTime() - params.startDate.getTime()) / 86_400_000;
+    // Red/green pin: red before fix (diff===0), green after fix/v1023-f3 (1-month rolling
+    // window; setMonth clamping keeps real domain [28,31], band absorbs DST via ±0.1d).
+    expect(diffDays).toBeGreaterThanOrEqual(27.9);
+    expect(diffDays).toBeLessThanOrEqual(31.1);
+  });
+
+  it('should_derive_quarter_range_as_rolling_three_month_window', async () => {
+    const repo = makeRepo([]);
+    const svc = await buildService(repo);
+    await svc.getTaskStatistics({ timeRange: StatisticsTimeRange.QUARTER });
+    expect(repo.qb.andWhere).toHaveBeenCalledTimes(1);
+    const [sql, params] = repo.qb.andWhere.mock.calls[0];
+    expect(sql).toBe(BETWEEN);
+    expect(params.startDate).toBeInstanceOf(Date);
+    expect(params.endDate).toBeInstanceOf(Date);
+    const diffDays = (params.endDate.getTime() - params.startDate.getTime()) / 86_400_000;
+    // Red/green pin: red before fix (diff===0), green after fix/v1023-f3 (3-month rolling
+    // window; real domain [89,92] days, band absorbs DST via ±0.1d).
+    expect(diffDays).toBeGreaterThanOrEqual(88.9);
+    expect(diffDays).toBeLessThanOrEqual(92.1);
+  });
+
+  it('should_derive_year_range_as_rolling_one_year_window', async () => {
+    const repo = makeRepo([]);
+    const svc = await buildService(repo);
+    await svc.getTaskStatistics({ timeRange: StatisticsTimeRange.YEAR });
+    expect(repo.qb.andWhere).toHaveBeenCalledTimes(1);
+    const [sql, params] = repo.qb.andWhere.mock.calls[0];
+    expect(sql).toBe(BETWEEN);
+    expect(params.startDate).toBeInstanceOf(Date);
+    expect(params.endDate).toBeInstanceOf(Date);
+    const diffDays = (params.endDate.getTime() - params.startDate.getTime()) / 86_400_000;
+    // Red/green pin: red before fix (diff===0), green after fix/v1023-f3 (1-year rolling
+    // window; real domain [365,366] days incl. leap clamping (Feb29→Mar1=365),
+    // band absorbs DST via ±0.1d).
+    expect(diffDays).toBeGreaterThanOrEqual(364.9);
+    expect(diffDays).toBeLessThanOrEqual(366.1);
+  });
 });
 
 describe('StatisticsService.getWorkloadStatistics (F3-T2)', () => {
