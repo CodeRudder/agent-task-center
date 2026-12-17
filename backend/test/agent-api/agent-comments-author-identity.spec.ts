@@ -1,4 +1,5 @@
 import { Test } from '@nestjs/testing';
+import { BadRequestException } from '@nestjs/common';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import { CommentService } from '../../src/modules/comment/comment.service';
@@ -53,7 +54,8 @@ describe('BUG-08 agent评论 authorId 身份语义 + 创建不500', () => {
         { provide: getRepositoryToken(Comment), useValue: { findOne: jest.fn() } },
         { provide: getRepositoryToken(CommentMention), useValue: { create: jest.fn((x) => x), save: jest.fn(async (x) => x) } },
         { provide: getRepositoryToken(CommentHistory), useValue: { create: jest.fn((x) => x), save: jest.fn(async (x) => x) } },
-        { provide: getRepositoryToken(User), useValue: { findOne: jest.fn().mockResolvedValue(null) } },
+        // v1.2折叠线严格语义(v1.0.14 P1-recipient裁定b主修)适配：已知用户名解析到users.id域，查无返回null(由service抛400 UNKNOWN_MENTION)
+        { provide: getRepositoryToken(User), useValue: { findOne: jest.fn((c: any) => c?.where?.username === 'u1' ? Promise.resolve({ id: 'user-u1' }) : Promise.resolve(null)) } },
         { provide: DataSource, useValue: dataSource },
         { provide: NotificationService, useValue: {
           createCommentAddedNotification: jest.fn(),
@@ -82,6 +84,7 @@ describe('BUG-08 agent评论 authorId 身份语义 + 创建不500', () => {
   });
 
   it('should_not_leak_notifyUsers_or_mentions_into_comment_row', async () => {
+    // v1.2适配(PM裁决2026-12-18①): mentions:['u1']改走已知用户解析路径（严格语义下查无即400，原null-mock语义退役）
     await svc.create(
       { id: AGENT_ID },
       { taskId: TASK_ID, content: 'hi', notifyUsers: [AGENT_ID], mentions: ['u1'] } as any,
@@ -90,6 +93,22 @@ describe('BUG-08 agent评论 authorId 身份语义 + 创建不500', () => {
     expect(row).not.toHaveProperty('notifyUsers');
     expect(row).not.toHaveProperty('mentions');
     expect(row).toMatchObject({ taskId: TASK_ID, authorId: AGENT_ID, content: 'hi' });
+  });
+
+  it('should_reject_unknown_mention_400_UNKNOWN_MENTION_strict_v1014', async () => {
+    // v1.0.14严格裁定锁定：查无用户名→400 UNKNOWN_MENTION（拒绝未识别，不静默丢弃）
+    await expect(
+      svc.create(
+        { id: AGENT_ID },
+        { taskId: TASK_ID, content: 'hi', mentions: ['ghost'] } as any,
+      ),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      svc.create(
+        { id: AGENT_ID },
+        { taskId: TASK_ID, content: 'hi', mentions: ['ghost'] } as any,
+      ),
+    ).rejects.toThrow('UNKNOWN_MENTION: ghost');
   });
 });
 
