@@ -1,5 +1,4 @@
 import { NotificationType } from '../../src/modules/notification/entities/notification.entity';
-import { DEFAULT_NOTIFICATION_PREFERENCES } from '../../src/modules/notification/dto/notification.dto';
 import {
   NOTIFICATION_TYPE_KEYS,
   HIGH_PRIORITY_TYPES,
@@ -17,14 +16,6 @@ describe('notification type canonical contract (v1.0.15 lock-7 pairing)', () => 
     expect(Object.values(NotificationType).sort()).toEqual([...NOTIFICATION_TYPE_KEYS].sort());
     expect(NOTIFICATION_TYPE_KEYS).toHaveLength(9);
     expect(() => assertEnumMatchesContract()).not.toThrow();
-  });
-
-  it('should_match_type_prefs_default_keys_1to1_with_canonical_keys', () => {
-    // TypePrefsDto 9键白名单与canonical键集同源（jsonb schema前向兼容锚）
-    // 运行时同源取DEFAULT常量（DTO类字段无初始化器不产生own property，反射不可靠）
-    const defaultKeys = Object.keys(DEFAULT_NOTIFICATION_PREFERENCES.typePrefs);
-    expect(defaultKeys.sort()).toEqual([...NOTIFICATION_TYPE_KEYS].sort());
-    expect(defaultKeys).toHaveLength(9);
   });
 
   it('should_define_high_priority_as_exact_canonical_subset', () => {

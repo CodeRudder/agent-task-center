@@ -3,7 +3,6 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { Notification } from '../src/modules/notification/entities/notification.entity';
 import { User } from '../src/modules/user/entities/user.entity';
 import { Agent } from '../src/modules/agents/entities/agent.entity';
-import { UserNotificationPreferences } from '../src/modules/notification/entities/user-notification-preferences.entity';
 import { NotificationStreamService } from '../src/modules/notification/notification-stream.service';
 import { NotificationService } from '../src/modules/notification/notification.service';
 
@@ -25,8 +24,7 @@ describe('NotificationService persistAndPublish domain assertion (v1.0.14 P1)', 
         { provide: getRepositoryToken(Notification), useValue: notificationRepo },
         { provide: getRepositoryToken(User), useValue: userRepo },
         { provide: getRepositoryToken(Agent), useValue: {} },
-        // v1.0.15合流(fa12286)：合法域recipient现经shouldCreate偏好过滤——补findOne默认null=DEFAULT prefs放行
-        { provide: getRepositoryToken(UserNotificationPreferences), useValue: { findOne: jest.fn().mockResolvedValue(null) } },
+        // v1.3 T1案b：偏好谓词已随偏好链移除，域断言守卫保留（users域findOne仍需）
         { provide: NotificationStreamService, useValue: streamSvc },
       ],
     }).compile();

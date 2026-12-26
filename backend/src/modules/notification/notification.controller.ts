@@ -21,9 +21,6 @@ import { ApiTags, ApiBearerAuth, ApiOperation, ApiResponse } from '@nestjs/swagg
 import { Observable } from 'rxjs';
 import { MessageEvent } from '@nestjs/common';
 import { NotificationStreamService } from './notification-stream.service';
-import {
-  NotificationPreferencesDto,
-} from './dto/notification.dto';
 import { NotificationService } from './notification.service';
 import { CreateNotificationDto, QueryNotificationDto, UpdateNotificationDto, MarkAsReadDto, PushNotificationDto } from './dto/notification.dto';
 import { Notification } from './entities/notification.entity';
@@ -75,26 +72,6 @@ export class NotificationController {
         unsubscribe();
       };
     });
-  }
-
-  // ===== v1.0.13 偏好存侧（T1-2；管道不接=v1.0.14激活）=====
-
-  @Get('preferences')
-  @ApiOperation({ summary: 'Get notification preferences (defaults when unset)' })
-  @ApiResponse({ status: 200, description: 'Preferences retrieved (defaults if no row)' })
-  async getPreferences(@Request() req: any): Promise<NotificationPreferencesDto> {
-    return this.notificationService.getPreferences(req.user.id);
-  }
-
-  @Put('preferences')
-  @ApiOperation({ summary: 'Replace notification preferences (full-object PUT)' })
-  @ApiResponse({ status: 200, description: 'Preferences saved' })
-  @ApiResponse({ status: 400, description: 'Validation failed (whitelist/required/start==end/HH:mm)' })
-  async updatePreferences(
-    @Body() prefs: NotificationPreferencesDto,
-    @Request() req: any,
-  ): Promise<NotificationPreferencesDto> {
-    return this.notificationService.updatePreferences(req.user.id, prefs);
   }
 
   @Get()

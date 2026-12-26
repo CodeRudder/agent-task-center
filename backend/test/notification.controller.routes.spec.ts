@@ -6,7 +6,6 @@ import { NotificationService } from '../src/modules/notification/notification.se
 import { Notification } from '../src/modules/notification/entities/notification.entity';
 import { User } from '../src/modules/user/entities/user.entity';
 import { Agent } from '../src/modules/agents/entities/agent.entity';
-import { UserNotificationPreferences } from '../src/modules/notification/entities/user-notification-preferences.entity';
 import { NotificationStreamService } from '../src/modules/notification/notification-stream.service';
 
 /** v1.0.14收尾批：债① @Sse显式X-Accel-Buffering:no（源级全环境一致）+ 债② removeMany空body→400（QA实证原TypeError 500） */
@@ -23,7 +22,6 @@ describe('NotificationController routes (v1.0.14收尾批 债①②)', () => {
         { provide: getRepositoryToken(Notification), useValue: {} },
         { provide: getRepositoryToken(User), useValue: {} },
         { provide: getRepositoryToken(Agent), useValue: {} },
-        { provide: getRepositoryToken(UserNotificationPreferences), useValue: {} },
         { provide: NotificationStreamService, useValue: { publishToUser: jest.fn(), subscribe: jest.fn() } },
       ],
     }).compile();

@@ -2,12 +2,8 @@ import {
   Injectable,
   NotFoundException,
   ForbiddenException,
-  BadRequestException,
-  Optional,
   Logger,
 } from "@nestjs/common";
-import { InjectRedis } from "@nestjs-modules/ioredis";
-import Redis from "ioredis";
 import { InjectRepository } from "@nestjs/typeorm";
 import { Repository, DeepPartial, In } from "typeorm";
 import { Notification, NotificationType } from "./entities/notification.entity";
@@ -20,12 +16,6 @@ import { User } from "../user/entities/user.entity";
 import { Agent } from "../agents/entities/agent.entity";
 import { toUserSummary } from "../user/dto/user-summary.dto";
 import { toAgentSummary } from "../agents/dto/agent-summary.dto";
-import { UserNotificationPreferences } from "./entities/user-notification-preferences.entity";
-import {
-  NotificationPreferencesDto,
-  TypePrefsDto,
-  DEFAULT_NOTIFICATION_PREFERENCES,
-} from "./dto/notification.dto";
 import {
   NotificationStreamService,
   NotificationInvalidationSignal,
@@ -42,79 +32,8 @@ export class NotificationService {
     private readonly userRepository: Repository<User>,
     @InjectRepository(Agent)
     private readonly agentRepository: Repository<Agent>,
-    @InjectRepository(UserNotificationPreferences)
-    private readonly preferencesRepository: Repository<UserNotificationPreferences>,
     private readonly streamService: NotificationStreamService,
-    /** v1.0.15管道批（ADR-017§3）：可选注入，Redis不可用时静默降级DB直查（api-token.service同模式） */
-    @Optional()
-    @InjectRedis()
-    private readonly redis: Redis | null,
   ) {}
-
-  /** v1.0.15管道批（ADR-017§3）：偏好缓存key前缀与TTL（读多写少，PUT直写） */
-  private static readonly PREFS_CACHE_PREFIX = "notif:prefs:";
-  private static readonly PREFS_CACHE_TTL_SECONDS = 300;
-
-  /** 缓存序列化唯一口径：回源回填与PUT直写同形，防读写脏分歧（会签承诺） */
-  private serializePrefsForCache(typePrefs: TypePrefsDto): string {
-    return JSON.stringify({ typePrefs });
-  }
-
-  private parsePrefsFromCache(raw: string): TypePrefsDto | null {
-    try {
-      const parsed = JSON.parse(raw) as { typePrefs?: TypePrefsDto } | null;
-      if (
-        !parsed ||
-        typeof parsed.typePrefs !== "object" ||
-        parsed.typePrefs === null
-      ) {
-        return null;
-      }
-      return parsed.typePrefs;
-    } catch {
-      return null; // 脏数据视同miss，回源DB
-    }
-  }
-
-  /**
-   * v1.0.15管道批（ADR-017§1/§2/§3）: 生成侧偏好谓词
-   * - type开关false→false（跳过create，业务模块零改动）
-   * - 无偏好行=默认全true（getPreferences默认语义同源，老用户零感知）
-   * - Redis命中直读；miss回源DB并回填TTL 300s；Redis异常静默回源DB（可用性>性能）
-   */
-  private async shouldCreate(
-    userId: string,
-    type: NotificationType,
-  ): Promise<boolean> {
-    const cacheKey = `${NotificationService.PREFS_CACHE_PREFIX}${userId}`;
-    let typePrefs: TypePrefsDto | null = null;
-
-    try {
-      const cached = this.redis ? await this.redis.get(cacheKey) : null;
-      if (cached) {
-        typePrefs = this.parsePrefsFromCache(cached);
-      }
-    } catch {
-      // Redis读异常→降级DB（不阻断生成）
-    }
-
-    if (!typePrefs) {
-      typePrefs = (await this.getPreferences(userId)).typePrefs; // 无行→默认全true（§2默认放行）
-      try {
-        if (this.redis) {
-          await this.redis.setex(
-            cacheKey,
-            NotificationService.PREFS_CACHE_TTL_SECONDS,
-            this.serializePrefsForCache(typePrefs),
-          );
-        }
-      } catch {
-        // 回填写缓存失败不影响判定（下次miss再回源）
-      }
-    }
-
-    return typePrefs[type] !== false; // 键缺失视同开启（新枚举位前向兼容）
-  }
 
   /**
    * v1.0.13 SSE批: 发布choke point（scope稿md5 aebbb9f8会签口径）
@@ -122,18 +41,15 @@ export class NotificationService {
    * notification.created 纯失效信号 {id,type,createdAt}（零业务载荷，FE收到即refetch）。
    * agent域收件(recipientAgentId)不推用户流。
    *
-   * v1.0.15管道批（ADR-017 v1.2 md5 3987b76b会签链，PM 04:45特批令）:
-   * 生成侧偏好过滤前置——recipientUserId路径在save前经shouldCreate谓词，
-   * type开关false→跳过create（不生成不落库不计角标），返回null。
-   * agent域/系统通知（无recipientUserId）不经偏好判断（ADR§1收件域约束）。
+   * v1.3 T1案b（PM 07:10令）：v1.0.15偏好过滤前置（shouldCreate谓词）随偏好链
+   * 整体移除——migration 1000000000002/entity/repository/shouldCreate零残留，
+   * 对齐武装树788096e口径；域断言守卫与SSE失效信号保留。
    */
   private async persistAndPublish(
     notification: DeepPartial<Notification>,
   ): Promise<Notification | null> {
     // 第一道守卫：v1.0.14 P1-recipient域断言（domain-normalization §2a，architect裁定a降级防御）
     // recipientUserId必须∈users.id域(=JWT sub域)；跨域(agent UUID等)→drop+log，不落库不fan-out。
-    // 分层纪律：本断言=数据正确性防线(护全部写入点)；ADR-017 shouldCreate=用户偏好过滤，职责分离不叠加。
-    // 有序纪律（预案fa12286）：域断言先行，跨域recipient不消耗偏好缓存读。
     if (notification.recipientUserId) {
       const recipient = await this.userRepository.findOne({
         where: { id: notification.recipientUserId },
@@ -145,15 +61,6 @@ export class NotificationService {
         );
         // 防御分支（正常流不可达——mention路径已上游400）；管道返回类型Notification|null已落，null直穿调用链（议形化落点，v1.0.15）
         return null;
-      }
-    }
-    // 第二道守卫：v1.0.15偏好过滤（shouldCreate谓词，save前置）
-    const recipientUserId = notification.recipientUserId ?? null;
-    const type = notification.type;
-    if (recipientUserId && type) {
-      const allowed = await this.shouldCreate(recipientUserId, type);
-      if (!allowed) {
-        return null; // 偏好关闭：不生成不落库不计角标（ADR-017§1）
       }
     }
     const saved = await this.notificationRepository.save(notification);
@@ -452,56 +359,5 @@ export class NotificationService {
     });
 
     return await this.persistAndPublish(notification);
-  }
-
-  // ===== v1.0.13 偏好存侧（T1-2；管道不接=v1.0.14激活，终裁2026-12-06）=====
-
-  /**
-   * GET /notifications/preferences — 无行时返回默认（typePrefs全true+dnd.disabled），零seed
-   */
-  async getPreferences(userId: string): Promise<NotificationPreferencesDto> {
-    const row = await this.preferencesRepository.findOne({ where: { userId } });
-    if (!row) {
-      return DEFAULT_NOTIFICATION_PREFERENCES;
-    }
-    return { typePrefs: row.typePrefs, dnd: row.dnd };
-  }
-
-  /**
-   * PUT /notifications/preferences — 全量覆盖upsert（一用户一行）
-   * 校验细化（回执5条）：HH:mm由DTO正则；start==end此处→400（AC-P4）；
-   * 9键白名单/必填由全局ValidationPipe(forbidNonWhitelisted+required)兜底。
-   */
-  async updatePreferences(
-    userId: string,
-    prefs: NotificationPreferencesDto,
-  ): Promise<NotificationPreferencesDto> {
-    if (prefs.dnd.start === prefs.dnd.end) {
-      throw new BadRequestException("dnd.start must differ from dnd.end");
-    }
-    const existing = await this.preferencesRepository.findOne({
-      where: { userId },
-    });
-    const row =
-      existing ??
-      this.preferencesRepository.create({
-        userId,
-      } as DeepPartial<UserNotificationPreferences>);
-    row.typePrefs = { ...prefs.typePrefs };
-    row.dnd = { ...prefs.dnd };
-    const saved = await this.preferencesRepository.save(row);
-    // v1.0.15管道批（ADR-017§3）: PUT直写缓存（读己之写）；Redis异常静默忽略，不阻断PUT
-    try {
-      if (this.redis) {
-        await this.redis.setex(
-          `${NotificationService.PREFS_CACHE_PREFIX}${userId}`,
-          NotificationService.PREFS_CACHE_TTL_SECONDS,
-          this.serializePrefsForCache(saved.typePrefs),
-        );
-      }
-    } catch {
-      // 写缓存失败不影响PUT结果（下次读miss回源DB，最终一致）
-    }
-    return { typePrefs: saved.typePrefs, dnd: saved.dnd };
   }
 }

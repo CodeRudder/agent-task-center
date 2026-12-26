@@ -4,7 +4,6 @@ import { ForbiddenException } from '@nestjs/common';
 import { In } from 'typeorm';
 import { NotificationService } from '../../src/modules/notification/notification.service';
 import { Notification } from '../../src/modules/notification/entities/notification.entity';
-import { UserNotificationPreferences } from '../../src/modules/notification/entities/user-notification-preferences.entity';
 import { User } from '../../src/modules/user/entities/user.entity';
 import { Agent } from '../../src/modules/agents/entities/agent.entity';
 import { NotificationStreamService } from '../../src/modules/notification/notification-stream.service';
@@ -31,7 +30,6 @@ describe('NotificationService.remove idempotency (v1.0.13 P3-01, 204口径)', ()
         { provide: getRepositoryToken(Notification), useValue: notificationRepo },
         { provide: getRepositoryToken(User), useValue: {} },
         { provide: getRepositoryToken(Agent), useValue: {} },
-        { provide: getRepositoryToken(UserNotificationPreferences), useValue: {} },
         NotificationStreamService,
       ],
     }).compile();
@@ -91,7 +89,6 @@ describe('NotificationService.removeMany In() binding (BUG-2026-12-06-01 regress
         { provide: getRepositoryToken(Notification), useValue: notificationRepo },
         { provide: getRepositoryToken(User), useValue: {} },
         { provide: getRepositoryToken(Agent), useValue: {} },
-        { provide: getRepositoryToken(UserNotificationPreferences), useValue: {} },
         NotificationStreamService,
       ],
     }).compile();
