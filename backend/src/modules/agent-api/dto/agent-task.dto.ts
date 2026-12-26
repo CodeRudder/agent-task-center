@@ -27,7 +27,11 @@ export class CreateAgentTaskDto {
   description?: string;
 
   @ApiPropertyOptional({ enum: TaskPriority, default: TaskPriority.MEDIUM })
-  @IsOptional()
+  // BUG-2026-12-27-01 扩容(PM令,task平面P1): 同progress的null-guard（title先例）:
+  // absent跳过（可选语义保留，实体默认MEDIUM），null -> 400 PRIORITY_REQUIRED，
+  // 不再穿透到DB NOT NULL违约。
+  @ValidateIf((_, value) => value !== undefined)
+  @IsDefined({ message: 'PRIORITY_REQUIRED: priority must not be null' })
   @IsEnum(TaskPriority)
   priority?: TaskPriority;
 

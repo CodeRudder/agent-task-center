@@ -47,12 +47,20 @@ export class CreateTaskDto {
   description?: string;
 
   @ApiPropertyOptional({ enum: TaskStatus, default: TaskStatus.TODO })
-  @IsOptional()
+  // BUG-2026-12-27-01 扩容(PM令,task平面P1): 同progress的null-guard（title先例）:
+  // @IsOptional()对null跳过全部校验——present-but-null status穿透校验直达DB NOT NULL
+  // enum列，500泄出。改为按存在性门控: undefined(缺省)跳过校验（可选语义保留，
+  // 实体默认TODO），null显式拒绝为400 STATUS_REQUIRED。
+  @ValidateIf((_, value) => value !== undefined)
+  @IsDefined({ message: 'STATUS_REQUIRED: status must not be null' })
   @IsEnum(TaskStatus)
   status?: TaskStatus;
 
   @ApiPropertyOptional({ enum: TaskPriority, default: TaskPriority.MEDIUM })
-  @IsOptional()
+  // BUG-2026-12-27-01 扩容(同上): absent跳过（可选语义保留，实体默认MEDIUM），
+  // null -> 400 PRIORITY_REQUIRED，不再穿透到DB NOT NULL违约。
+  @ValidateIf((_, value) => value !== undefined)
+  @IsDefined({ message: 'PRIORITY_REQUIRED: priority must not be null' })
   @IsEnum(TaskPriority)
   priority?: TaskPriority;
 
@@ -120,7 +128,11 @@ export class UpdateTaskDto {
   status?: TaskStatus;
 
   @ApiPropertyOptional({ enum: TaskPriority })
-  @IsOptional()
+  // BUG-2026-12-27-01 扩容: 同CreateTaskDto.priority的null-guard（progress/title先例）:
+  // absent跳过（合法partial update语义保留），null -> 400 PRIORITY_REQUIRED。
+  // （status不在此列: §4.4 presence本身即违约，由StatusImmutableHereConstraint拒绝。）
+  @ValidateIf((_, value) => value !== undefined)
+  @IsDefined({ message: 'PRIORITY_REQUIRED: priority must not be null' })
   @IsEnum(TaskPriority)
   priority?: TaskPriority;
 
