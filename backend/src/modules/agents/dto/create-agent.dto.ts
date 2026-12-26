@@ -7,6 +7,8 @@ import {
   MaxLength,
   Min,
   Max,
+  IsDefined,
+  ValidateIf,
 } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { AgentType } from '../entities/agent.entity';
@@ -19,10 +21,11 @@ export class CreateAgentDto {
   @IsEnum(AgentType)
   type: AgentType;
 
+  @ValidateIf((_, value) => value !== undefined)
+  @IsDefined({ message: 'MAX_CONCURRENT_TASKS_REQUIRED: maxConcurrentTasks must not be null (NOT NULL column)' })
   @IsNumber()
   @Min(1)
   @Max(10)
-  @IsOptional()
   maxConcurrentTasks?: number;
 
   /** Dev2契约(V5 Sprint2 P2, Architect裁定): 签发有效期仅允许离散档{7,30,90}
