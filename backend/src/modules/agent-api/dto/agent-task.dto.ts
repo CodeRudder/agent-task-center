@@ -48,6 +48,17 @@ export class CreateAgentTaskDto {
   @ApiPropertyOptional({ example: { projectId: 'proj_123' } })
   @IsOptional()
   metadata?: Record<string, any>;
+
+  // P2 progress修复（QA报告"创建任务携带progress被拒"）: agent平面创建DTO此前
+  // 未声明progress，全局ValidationPipe(forbidNonWhitelisted)将其判为未知属性→400
+  // "property progress should not exist"。主平面CreateTaskDto早已声明，此为漏网面。
+  // 合同与主平面一致: 可选, 整数0-100, 越界/非数字->400。
+  @ApiPropertyOptional({ example: 0, minimum: 0, maximum: 100 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  progress?: number;
 }
 
 export class UpdateProgressDto {

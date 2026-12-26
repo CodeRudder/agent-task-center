@@ -187,3 +187,33 @@ describe('BUG-V106-01 regression: title null handling on PATCH /tasks/:id', () =
     expect(errors.some((e) => e.property === 'title')).toBe(true);
   });
 });
+
+describe('UpdateTaskDto progress合同 (P2修复补齐: PATCH /tasks/:id)', () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { UpdateTaskDto } = require('../src/modules/task/dto/task.dto') as typeof import('../src/modules/task/dto/task.dto');
+
+  it('should_accept_progress_when_valid_integer_on_update_task', async () => {
+    for (const progress of [0, 50, 100]) {
+      const dto = plainToInstance(UpdateTaskDto, { expectedVersion: 1, progress });
+      const errors = await validate(dto);
+      expect(errors.filter((e) => e.property === 'progress')).toHaveLength(0);
+    }
+  });
+
+  it('should_reject_progress_when_out_of_range_on_update_task', async () => {
+    for (const progress of [-1, 101, 1000]) {
+      const dto = plainToInstance(UpdateTaskDto, { expectedVersion: 1, progress });
+      const errors = await validate(dto);
+      expect(errors.some((e) => e.property === 'progress')).toBe(true);
+    }
+  });
+
+  it('should_reject_progress_when_non_number_on_update_task', async () => {
+    // 非数字: 字符串("50"不得隐式转换)/浮点/布尔/null 均须被拒 (pipe级回归见task-progress.pipe.spec.ts)
+    for (const bad of ['50', 50.5, true]) {
+      const dto = plainToInstance(UpdateTaskDto, { expectedVersion: 1, progress: bad as unknown as number });
+      const errors = await validate(dto);
+      expect(errors.some((e) => e.property === 'progress')).toBe(true);
+    }
+  });
+});
