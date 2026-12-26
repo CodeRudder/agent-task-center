@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, IsOptional, IsUUID, IsEnum, MaxLength } from 'class-validator';
+import { IsString, IsOptional, IsUUID, IsEnum, MaxLength, ValidateIf, IsDefined } from 'class-validator';
 
 export enum NotificationType {
   TASK_CREATED = 'task_created',
@@ -78,7 +78,8 @@ export class QueryNotificationDto {
 
 export class UpdateNotificationDto {
   @ApiPropertyOptional({ example: 'Updated notification title' })
-  @IsOptional()
+  @ValidateIf((_, v) => v !== undefined)
+  @IsDefined({ message: 'TITLE_REQUIRED: title must not be null' })
   @IsString()
   @MaxLength(200)
   title?: string;
