@@ -72,7 +72,13 @@ export class CreateTaskDto {
   parentId?: string;
 
   @ApiPropertyOptional({ minimum: 0, maximum: 100, default: 0 })
-  @IsOptional()
+  // BUG-2026-12-27-01: @IsOptional() skips ALL validators for null — a present-but-null
+  // progress passed validation, reached the DB NOT NULL constraint and surfaced as a
+  // 500 with raw SQL detail (PG 23502). Gate on presence instead: undefined (absent)
+  // skips validation (optional semantics preserved, service defaults to 0), null is
+  // rejected explicitly as 400 PROGRESS_REQUIRED. Mirrors BUG-V106-01 title precedent.
+  @ValidateIf((_, value) => value !== undefined)
+  @IsDefined({ message: 'PROGRESS_REQUIRED: progress must not be null' })
   @IsInt()
   @Min(0)
   @Max(100)
@@ -119,7 +125,11 @@ export class UpdateTaskDto {
   priority?: TaskPriority;
 
   @ApiPropertyOptional({ minimum: 0, maximum: 100 })
-  @IsOptional()
+  // BUG-2026-12-27-01: same null-guard as CreateTaskDto above (BUG-V106-01 title
+  // precedent): absent -> skip (legal partial update), null -> 400 PROGRESS_REQUIRED
+  // instead of 500 via DB NOT NULL violation.
+  @ValidateIf((_, value) => value !== undefined)
+  @IsDefined({ message: 'PROGRESS_REQUIRED: progress must not be null' })
   @IsInt()
   @Min(0)
   @Max(100)

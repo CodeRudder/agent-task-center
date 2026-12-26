@@ -9,6 +9,8 @@ import {
   IsUUID,
   IsArray,
   ValidateNested,
+  ValidateIf,
+  IsDefined,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { TaskStatus, TaskPriority } from '../../task/entities/task.entity';
@@ -54,7 +56,11 @@ export class CreateAgentTaskDto {
   // "property progress should not exist"。主平面CreateTaskDto早已声明，此为漏网面。
   // 合同与主平面一致: 可选, 整数0-100, 越界/非数字->400。
   @ApiPropertyOptional({ example: 0, minimum: 0, maximum: 100 })
-  @IsOptional()
+  // BUG-2026-12-27-01: same null-guard as main-plane task DTOs (BUG-V106-01 title
+  // precedent): absent -> skip (optional semantics preserved), null -> 400
+  // PROGRESS_REQUIRED instead of 500 via DB NOT NULL violation.
+  @ValidateIf((_, value) => value !== undefined)
+  @IsDefined({ message: 'PROGRESS_REQUIRED: progress must not be null' })
   @IsInt()
   @Min(0)
   @Max(100)

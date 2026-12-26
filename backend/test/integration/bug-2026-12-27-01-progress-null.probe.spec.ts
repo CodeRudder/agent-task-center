@@ -1,37 +1,31 @@
 /**
- * BUG-2026-12-27-01 探针单测（实证）: progress:null 的实际行为
- * ═══════════════════════════════════════════════════════════════
- * 目的: BUG-2026-12-27-01 —— 两平面 body 显式携带 progress:null 的真实行为未知。
- * 已知线索（静态面）:
- *   - 主平面 CreateTaskDto/UpdateTaskDto 与 agent 平面 CreateAgentTaskDto 的 progress
- *     均为 @IsOptional + @IsInt @Min(0) @Max(100)，class-validator @IsOptional 对
- *     null 跳过全部校验（预期 null 直接放行且保持 null）
- *   - 实体 task.entity.ts: `@Column({ name:'progress', type:'int', default:0 })`
- *   - DB 迁移: `progress integer DEFAULT 0 NOT NULL`（TEST库 5433/agent_task_test 已实证
- *     information_schema.columns: is_nullable=NO, column_default=0）
- *   - 推测: 显式 null 走 TypeORM 插入/更新触发 NOT NULL 约束 → QueryFailedError → 500;
- *     但实体 default:0 未必豁免（default 仅在属性为 undefined 时生效）——需实证。
+ * BUG-2026-12-27-01 修复回归spec（探针升级版）: progress:null 显式拒绝为 400
+ * ══════════════════════════════════════════════════════════════════════
+ * 行为变更（PM裁定，2026-12-27）: 修复前两平面 progress:null 穿透校验直达 DB，
+ * 触发 PostgreSQL NOT NULL 违约（23502）以 500 泄出。修复后（照 BUG-V106-01
+ * title 先例模式 @ValidateIf+@IsDefined）:
+ *   - 显式 null      -> 400，错误信息含 PROGRESS_REQUIRED（三DTO:
+ *                       CreateTaskDto / UpdateTaskDto / CreateAgentTaskDto）
+ *   - 不带 progress   -> 仍合法（可选语义保留，服务层默认落库 0）
+ *   - progress 0/100  -> 仍合法
  *
- * 探针设计（只读实证，零生产代码改动）:
- *   层1 校验层: 用镜像 src/main.ts 的 ValidationPipe（whitelist+forbidNonWhitelisted+
- *              transform+enableImplicitConversion:false）直接 transform 三张 DTO，
- *              实证 null 是否放行、放行后在 DTO 上是 null 还是别的。
- *   层2 服务→持久化边界: passthrough spy 捕获 taskRepository.save() 实参与
- *              update QueryBuilder.set() 实参，实证到达持久化层的 progress 值。
+ * 覆盖层级:
+ *   层1 校验层: 镜像 src/main.ts 的 ValidationPipe（whitelist+forbidNonWhitelisted+
+ *              transform+enableImplicitConversion:false）直证 null 被拒且含
+ *              PROGRESS_REQUIRED、缺省/0/100 放行。
  *   层3 HTTP端到端(真库): AppModule + 真 ValidationPipe + TEST库(5433/agent_task_test)，
- *              实证 POST /tasks、PATCH /tasks/:id、POST /agent/tasks 三场景最终
- *              HTTP 结果（201/400/500）与落库值/错误类型。
+ *              实证 POST /tasks、PATCH /tasks/:id、POST /agent/tasks 三场景
+ *              稳定 400 + PROGRESS_REQUIRED，且负向请求零落库、PATCH 行不被污染；
+ *              正向回归 0/100/缺省 三通道通过并落库期望值。
+ *   佐证: 持久化边界 spy 实证 null 永不出现在 save()/set() 实参中（passthrough）。
  *
  * 红线合规: 仅打 TEST 库（5433/agent_task_test，同 test/integration/comment-notify-fk
  *           已在档先例），零触碰 PROD(3001/5432/5434)。产生的任务行带
  *           `PROBE-BUG-2026-12-27-01-<runId>` 前缀留痕审计（遵循"禁再追加清理"红线，不删行）。
- *
- * 断言口径: 按"记录当前实际行为"编写 —— 断言钉住当前真实行为（非理想行为），
- *           并以 console 输出 [PROBE BUG-2026-12-27-01] 结构化证据行供报告引用。
  */
 import { Test } from '@nestjs/testing';
-import { INestApplication, ValidationPipe } from '@nestjs/common';
-import { DataSource, QueryFailedError } from 'typeorm';
+import { BadRequestException, INestApplication, ValidationPipe } from '@nestjs/common';
+import { DataSource } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import request from 'supertest';
@@ -54,36 +48,56 @@ const TEST_DB: Record<string, string> = { DB_PORT: '5433', DB_DATABASE: 'agent_t
 /** TEST库种子agent（worker_agent 含 task:create，同FK集成spec的种子约定） */
 const SEED_AGENT_ID = 'b0000000-0000-0000-0000-000000000001';
 
-describe(`BUG-2026-12-27-01 progress:null 探针（实证两平面实际行为） ${PROBE_TAG}`, () => {
+describe(`BUG-2026-12-27-01 progress:null 修复回归（null显式拒绝400 PROGRESS_REQUIRED） ${PROBE_TAG}`, () => {
   // ─── 层1: 校验层实证（确定性，不依赖DB） ───
-  describe('层1 校验层: @IsOptional 对 null 的真实放行行为', () => {
+  describe('层1 校验层: progress:null 被拒（PROGRESS_REQUIRED），缺省/0/100放行', () => {
     const transformAs = (metatype: unknown, payload: unknown) =>
       prodPipe.transform(payload, { type: 'body', metatype: metatype as never });
 
-    it('should_skip_validation_and_keep_null_when_main_plane_CreateTaskDto_body_has_progress_null', async () => {
-      const dto = (await transformAs(CreateTaskDto, { title: `${PROBE_TAG}-l1`, progress: null })) as CreateTaskDto;
+    const captureRejection = async (metatype: unknown, payload: unknown): Promise<BadRequestException> =>
+      (await transformAs(metatype, payload).catch((e: unknown) => e)) as BadRequestException;
+
+    it('should_reject_progress_null_with_400_progress_required_when_main_plane_CreateTaskDto', async () => {
+      const err = await captureRejection(CreateTaskDto, { title: `${PROBE_TAG}-l1`, progress: null });
+      expect(err).toBeInstanceOf(BadRequestException);
       // eslint-disable-next-line no-console
-      console.log(`[PROBE BUG-2026-12-27-01][L1] POST /tasks 层: progress:null 通过校验, DTO.progress = ${JSON.stringify(dto.progress)}`);
-      expect(dto.progress).toBeNull(); // 实证: null 被放行且保持 null（未被剥离/未填默认0）
+      console.log(`[PROBE BUG-2026-12-27-01][L1] POST /tasks 层: progress:null -> 400 body=${JSON.stringify(err.getResponse())}`);
+      expect(JSON.stringify(err.getResponse())).toContain('PROGRESS_REQUIRED');
     });
 
-    it('should_skip_validation_and_keep_null_when_main_plane_UpdateTaskDto_body_has_progress_null', async () => {
-      const dto = (await transformAs(UpdateTaskDto, { expectedVersion: 1, progress: null })) as UpdateTaskDto;
+    it('should_reject_progress_null_with_400_progress_required_when_main_plane_UpdateTaskDto', async () => {
+      const err = await captureRejection(UpdateTaskDto, { expectedVersion: 1, progress: null });
+      expect(err).toBeInstanceOf(BadRequestException);
       // eslint-disable-next-line no-console
-      console.log(`[PROBE BUG-2026-12-27-01][L1] PATCH /tasks/:id 层: progress:null 通过校验, DTO.progress = ${JSON.stringify(dto.progress)}`);
-      expect(dto.progress).toBeNull();
-      expect(dto.expectedVersion).toBe(1);
+      console.log(`[PROBE BUG-2026-12-27-01][L1] PATCH /tasks/:id 层: progress:null -> 400 body=${JSON.stringify(err.getResponse())}`);
+      expect(JSON.stringify(err.getResponse())).toContain('PROGRESS_REQUIRED');
     });
 
-    it('should_skip_validation_and_keep_null_when_agent_plane_CreateAgentTaskDto_body_has_progress_null', async () => {
-      const dto = (await transformAs(CreateAgentTaskDto, { title: `${PROBE_TAG}-l1`, progress: null })) as CreateAgentTaskDto;
+    it('should_reject_progress_null_with_400_progress_required_when_agent_plane_CreateAgentTaskDto', async () => {
+      const err = await captureRejection(CreateAgentTaskDto, { title: `${PROBE_TAG}-l1`, progress: null });
+      expect(err).toBeInstanceOf(BadRequestException);
       // eslint-disable-next-line no-console
-      console.log(`[PROBE BUG-2026-12-27-01][L1] POST /agent/tasks 层: progress:null 通过校验, DTO.progress = ${JSON.stringify(dto.progress)}`);
-      expect(dto.progress).toBeNull();
+      console.log(`[PROBE BUG-2026-12-27-01][L1] POST /agent/tasks 层: progress:null -> 400 body=${JSON.stringify(err.getResponse())}`);
+      expect(JSON.stringify(err.getResponse())).toContain('PROGRESS_REQUIRED');
+    });
+
+    it('should_still_allow_absent_progress_on_all_three_dtos_optional_semantics_preserved', async () => {
+      // 可选语义回归: 不带 progress（undefined）必须仍放行（服务层默认0）
+      await expect(transformAs(CreateTaskDto, { title: 'x' })).resolves.toBeDefined();
+      await expect(transformAs(UpdateTaskDto, { expectedVersion: 1 })).resolves.toBeDefined();
+      await expect(transformAs(CreateAgentTaskDto, { title: 'x' })).resolves.toBeDefined();
+    });
+
+    it('should_still_accept_progress_0_and_100_on_all_three_dtos', async () => {
+      for (const good of [0, 100]) {
+        await expect(transformAs(CreateTaskDto, { title: 'x', progress: good })).resolves.toBeDefined();
+        await expect(transformAs(UpdateTaskDto, { expectedVersion: 1, progress: good })).resolves.toBeDefined();
+        await expect(transformAs(CreateAgentTaskDto, { title: 'x', progress: good })).resolves.toBeDefined();
+      }
     });
 
     it('should_still_reject_out_of_range_progress_when_pipe_meets_numeric_boundary_on_both_planes', async () => {
-      // 反向对照: 同一管道下越界值仍须400 —— 证明放行 null 是 @IsOptional 语义而非管道失效
+      // 反向对照: 同一管道下越界值仍须400 —— 证明 null 拒绝未误伤既有数值校验
       for (const bad of [-1, 101]) {
         await expect(transformAs(CreateTaskDto, { title: 'x', progress: bad })).rejects.toThrow();
         await expect(transformAs(CreateAgentTaskDto, { title: 'x', progress: bad })).rejects.toThrow();
@@ -91,7 +105,7 @@ describe(`BUG-2026-12-27-01 progress:null 探针（实证两平面实际行为�
     });
   });
 
-  // ─── 层2+层3: 真库端到端实证 ───
+  // ─── 层3: 真库端到端回归 ───
   let app: INestApplication;
   let ds: DataSource;
   let userToken: string;
@@ -102,7 +116,7 @@ describe(`BUG-2026-12-27-01 progress:null 探针（实证两平面实际行为�
     savePayloads: [] as Array<Record<string, unknown>>,
     setPayloads: [] as Array<Record<string, unknown>>,
   };
-  /** 服务端未处理异常捕获（HttpExceptionFilter 对非 HttpException 走 console.error('Unhandled exception:', exc)） */
+  /** 服务端未处理异常捕获（非0预期: 修复后三场景必须零500） */
   const serverErrors: unknown[] = [];
   let origConsoleError: typeof console.error;
 
@@ -123,7 +137,7 @@ describe(`BUG-2026-12-27-01 progress:null 探针（实证两平面实际行为�
     await app.init();
     ds = app.get(DataSource);
 
-    // 服务端500错误捕获: passthrough spy（保留原始输出便于CI留痕）
+    // 服务端500捕获（passthrough spy）: 修复后全spec必须零未处理异常
     origConsoleError = console.error;
     jest.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
       if (args[0] === 'Unhandled exception:' && args.length > 1) serverErrors.push(args[1]);
@@ -190,46 +204,44 @@ describe(`BUG-2026-12-27-01 progress:null 探针（实证两平面实际行为�
     delete process.env.DB_DATABASE;
   });
 
-  const lastServerError = (): unknown => serverErrors[serverErrors.length - 1];
+  /** 统一负向断言: 400 + PROGRESS_REQUIRED，且不得有服务端未处理异常（修复后禁止500路径） */
+  const expectNullRejectedAs400 = (res: { status: number; body: Record<string, unknown> }): void => {
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(res.body)).toContain('PROGRESS_REQUIRED');
+    expect(serverErrors).toHaveLength(0); // 修复点: null 不得再穿透到DB（原500 PG 23502路径已封死）
+  };
 
-  it('should_record_actual_http_behavior_when_main_plane_POST_tasks_body_contains_progress_null', async () => {
-    const title = `${PROBE_TAG}-${runId}-a-post-main`;
+  /**
+   * 响应体任务实体归一: 主平面 controller 返回裸实体 -> 全局 TransformInterceptor
+   * 包一层 data；agent 平面 controller 已自带 {success,data,message} 信封 ->
+   * 全局拦截器再包一层 -> body.data.data。双形兼容取真正任务实体。
+   */
+  const taskOf = (body: Record<string, unknown>): Record<string, unknown> => {
+    const d = body?.data as Record<string, unknown> | undefined;
+    return ((d && typeof d === 'object' && 'data' in d ? d.data : d) ?? {}) as Record<string, unknown>;
+  };
+
+  it('should_reject_400_progress_required_when_main_plane_POST_tasks_body_contains_progress_null', async () => {
+    const title = `${PROBE_TAG}-${runId}-a-post-main-null`;
     const res = await request(app.getHttpServer())
       .post('/api/v1/tasks')
       .set('Authorization', `Bearer ${userToken}`)
       .send({ title, progress: null });
     // eslint-disable-next-line no-console
     origConsoleError(`[PROBE BUG-2026-12-27-01][a] POST /tasks progress:null => HTTP ${res.status} body=${JSON.stringify(res.body)}`);
+    expectNullRejectedAs400(res);
 
-    // 记录口径: 断言当前真实行为之一，错误类型/落库值分层取证
-    if (res.status === 201) {
-      const rows: Array<{ progress: number | null }> = await ds.query(
-        `SELECT progress FROM tasks WHERE title = $1 ORDER BY created_at DESC LIMIT 1`,
-        [title],
-      );
-      // eslint-disable-next-line no-console
-      origConsoleError(`[PROBE BUG-2026-12-27-01][a] 201落库值 progress = ${JSON.stringify(rows[0]?.progress)}; save()边界实参 progress = ${JSON.stringify(boundary.savePayloads.at(-1)?.progress)}`);
-      expect(rows.length).toBe(1);
-      expect([0, null]).toContain(rows[0].progress);
-    } else if (res.status === 500) {
-      const err = lastServerError();
-      const qfe = err as QueryFailedError & { code?: string; driverError?: { message?: string } };
-      // eslint-disable-next-line no-console
-      origConsoleError(`[PROBE BUG-2026-12-27-01][a] 500错误类型 = ${err?.constructor?.name} code=${qfe.code} driverMessage=${(qfe.driverError?.message ?? '').slice(0, 120)}`);
-      expect(err).toBeInstanceOf(QueryFailedError);
-      expect(qfe.code).toBe('23502'); // PostgreSQL not_null_violation
-      expect(JSON.stringify(qfe.driverError?.message ?? '')).toContain('progress');
-    } else {
-      // eslint-disable-next-line no-console
-      origConsoleError(`[PROBE BUG-2026-12-27-01][a] 校验层拒绝: ${JSON.stringify(res.body)}`);
-      expect(res.status).toBe(400);
-    }
-    expect([201, 400, 500]).toContain(res.status);
+    // 负向请求零落库
+    const rows: Array<{ progress: number | null }> = await ds.query(
+      `SELECT progress FROM tasks WHERE title = $1`,
+      [title],
+    );
+    expect(rows).toHaveLength(0);
   });
 
-  it('should_record_actual_http_behavior_when_main_plane_PATCH_tasks_id_body_contains_progress_null', async () => {
-    // 前置: 常规方式建任务（不带progress），拿id与当前version
-    const title = `${PROBE_TAG}-${runId}-b-patch-main`;
+  it('should_reject_400_progress_required_when_main_plane_PATCH_tasks_id_body_contains_progress_null', async () => {
+    // 对照组（保持原探针口径）: 常规方式建任务（不带progress）-> 201 落库 0
+    const title = `${PROBE_TAG}-${runId}-b-patch-base`;
     const created = await request(app.getHttpServer())
       .post('/api/v1/tasks')
       .set('Authorization', `Bearer ${userToken}`)
@@ -237,85 +249,117 @@ describe(`BUG-2026-12-27-01 progress:null 探针（实证两平面实际行为�
       .expect(201);
     const taskId = created.body.data.id as string;
     const currentVersion = created.body.data.version as number;
-    const progressBefore = created.body.data.progress;
+    expect(taskOf(created.body).progress).toBe(0);
+    const rowsBase: Array<{ progress: number | null }> = await ds.query(`SELECT progress FROM tasks WHERE id = $1`, [taskId]);
+    expect(rowsBase[0]?.progress).toBe(0); // 对照组实证: 缺省progress -> 落库0
 
     const res = await request(app.getHttpServer())
       .patch(`/api/v1/tasks/${taskId}`)
       .set('Authorization', `Bearer ${userToken}`)
       .send({ expectedVersion: currentVersion, progress: null });
     // eslint-disable-next-line no-console
-    origConsoleError(`[PROBE BUG-2026-12-27-01][b] PATCH /tasks/${taskId} progress:null => HTTP ${res.status} body=${JSON.stringify(res.body)}; set()边界实参 = ${JSON.stringify(boundary.setPayloads.at(-1))}`);
+    origConsoleError(`[PROBE BUG-2026-12-27-01][b] PATCH /tasks/${taskId} progress:null => HTTP ${res.status} body=${JSON.stringify(res.body)}`);
+    expectNullRejectedAs400(res);
 
-    if (res.status === 200) {
-      const rows: Array<{ progress: number | null }> = await ds.query(`SELECT progress FROM tasks WHERE id = $1`, [taskId]);
-      // eslint-disable-next-line no-console
-      origConsoleError(`[PROBE BUG-2026-12-27-01][b] 200落库值 progress = ${JSON.stringify(rows[0]?.progress)}`);
-      expect(rows[0]?.progress).not.toBeNull();
-    } else if (res.status === 500) {
-      const err = lastServerError();
-      const qfe = err as QueryFailedError & { code?: string; driverError?: { message?: string } };
-      // eslint-disable-next-line no-console
-      origConsoleError(`[PROBE BUG-2026-12-27-01][b] 500错误类型 = ${err?.constructor?.name} code=${qfe.code} driverMessage=${(qfe.driverError?.message ?? '').slice(0, 120)}`);
-      expect(err).toBeInstanceOf(QueryFailedError);
-      expect(qfe.code).toBe('23502');
-      // 语句级原子性: 失败UPDATE不得改变行
-      const rows: Array<{ progress: number | null; version: number }> = await ds.query(
-        `SELECT progress, version FROM tasks WHERE id = $1`,
-        [taskId],
-      );
-      expect(rows[0]?.progress).toBe(progressBefore);
-      expect(rows[0]?.version).toBe(currentVersion);
-    } else {
-      // eslint-disable-next-line no-console
-      origConsoleError(`[PROBE BUG-2026-12-27-01][b] 校验层拒绝: ${JSON.stringify(res.body)}`);
-      expect(res.status).toBe(400);
-    }
-    expect([200, 400, 500]).toContain(res.status);
+    // 语句级原子性: 被拒UPDATE不得改变行（progress与version保持原值）
+    const rows: Array<{ progress: number | null; version: number }> = await ds.query(
+      `SELECT progress, version FROM tasks WHERE id = $1`,
+      [taskId],
+    );
+    expect(rows[0]?.progress).toBe(0);
+    expect(rows[0]?.version).toBe(currentVersion);
   });
 
-  it('should_record_actual_http_behavior_when_agent_plane_POST_agent_tasks_body_contains_progress_null', async () => {
-    const title = `${PROBE_TAG}-${runId}-c-post-agent`;
+  it('should_reject_400_progress_required_when_agent_plane_POST_agent_tasks_body_contains_progress_null', async () => {
+    const title = `${PROBE_TAG}-${runId}-c-post-agent-null`;
     const res = await request(app.getHttpServer())
       .post('/api/v1/agent/tasks')
       .set('Authorization', `Bearer ${agentJwt}`)
       .send({ title, progress: null });
     // eslint-disable-next-line no-console
     origConsoleError(`[PROBE BUG-2026-12-27-01][c] POST /agent/tasks progress:null => HTTP ${res.status} body=${JSON.stringify(res.body)}`);
+    expectNullRejectedAs400(res);
 
-    if (res.status === 201) {
-      const rows: Array<{ progress: number | null }> = await ds.query(
-        `SELECT progress FROM tasks WHERE title = $1 ORDER BY created_at DESC LIMIT 1`,
-        [title],
-      );
-      // eslint-disable-next-line no-console
-      origConsoleError(`[PROBE BUG-2026-12-27-01][c] 201落库值 progress = ${JSON.stringify(rows[0]?.progress)}`);
-      expect(rows.length).toBe(1);
-      expect([0, null]).toContain(rows[0].progress);
-    } else if (res.status === 500) {
-      const err = lastServerError();
-      const qfe = err as QueryFailedError & { code?: string; driverError?: { message?: string } };
-      // eslint-disable-next-line no-console
-      origConsoleError(`[PROBE BUG-2026-12-27-01][c] 500错误类型 = ${err?.constructor?.name} code=${qfe.code} driverMessage=${(qfe.driverError?.message ?? '').slice(0, 120)}`);
-      expect(err).toBeInstanceOf(QueryFailedError);
-      expect(qfe.code).toBe('23502');
-    } else {
-      // eslint-disable-next-line no-console
-      origConsoleError(`[PROBE BUG-2026-12-27-01][c] 校验/守卫层拒绝: ${JSON.stringify(res.body)}`);
-      expect(res.status).toBe(400);
-    }
-    expect([201, 400, 500]).toContain(res.status);
+    // 负向请求零落库
+    const rows: Array<{ progress: number | null }> = await ds.query(
+      `SELECT progress FROM tasks WHERE title = $1`,
+      [title],
+    );
+    expect(rows).toHaveLength(0);
   });
 
-  it('should_expose_persistence_boundary_payloads_for_bug_report_evidence', async () => {
-    // 汇总层2证据: 到达持久化层的 progress 值（与层3 HTTP结果互证）
-    const saveProgresses = boundary.savePayloads.map((p) => p.progress);
-    const setProgresses = boundary.setPayloads.map((p) => p.progress);
+  it('should_accept_progress_0_and_100_on_main_plane_create_and_agent_plane_create_positive_regression', async () => {
+    // 正向回归: 三创建通道 progress 0/100 仍放行且落库期望值
+    for (const progress of [0, 100]) {
+      const titleMain = `${PROBE_TAG}-${runId}-d-post-main-${progress}`;
+      const resMain = await request(app.getHttpServer())
+        .post('/api/v1/tasks')
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ title: titleMain, progress });
+      expect(resMain.status).toBe(201);
+      expect(taskOf(resMain.body).progress).toBe(progress);
+      const rowsMain: Array<{ progress: number | null }> = await ds.query(
+        `SELECT progress FROM tasks WHERE title = $1`,
+        [titleMain],
+      );
+      expect(rowsMain[0]?.progress).toBe(progress);
+
+      const titleAgent = `${PROBE_TAG}-${runId}-d-post-agent-${progress}`;
+      const resAgent = await request(app.getHttpServer())
+        .post('/api/v1/agent/tasks')
+        .set('Authorization', `Bearer ${agentJwt}`)
+        .send({ title: titleAgent, progress });
+      expect(resAgent.status).toBe(201);
+      expect(taskOf(resAgent.body).progress).toBe(progress);
+      const rowsAgent: Array<{ progress: number | null }> = await ds.query(
+        `SELECT progress FROM tasks WHERE title = $1`,
+        [titleAgent],
+      );
+      expect(rowsAgent[0]?.progress).toBe(progress);
+    }
+    expect(serverErrors).toHaveLength(0);
+  });
+
+  it('should_accept_progress_0_and_100_on_main_plane_patch_positive_regression', async () => {
+    // 正向回归: PATCH progress 0/100 仍放行且落库期望值（乐观锁链式推进）
+    const title = `${PROBE_TAG}-${runId}-e-patch-positive`;
+    const created = await request(app.getHttpServer())
+      .post('/api/v1/tasks')
+      .set('Authorization', `Bearer ${userToken}`)
+      .send({ title })
+      .expect(201);
+    const taskId = created.body.data.id as string;
+    let version = created.body.data.version as number;
+
+    for (const progress of [0, 100]) {
+      const res = await request(app.getHttpServer())
+        .patch(`/api/v1/tasks/${taskId}`)
+        .set('Authorization', `Bearer ${userToken}`)
+        .send({ expectedVersion: version, progress });
+      expect(res.status).toBe(200);
+      expect(taskOf(res.body).progress).toBe(progress);
+      version = taskOf(res.body).version as number;
+      const rows: Array<{ progress: number | null }> = await ds.query(`SELECT progress FROM tasks WHERE id = $1`, [taskId]);
+      expect(rows[0]?.progress).toBe(progress);
+    }
+    expect(serverErrors).toHaveLength(0);
+  });
+
+  it('should_prove_no_null_progress_ever_reached_persistence_boundary_and_zero_server_errors', async () => {
+    // 汇总层2证据: 到达持久化边界（save()/set()）的显式 progress 值必须全为数字
+    // —— null 在校验层即被拒，永不再穿透到DB（修复前路径: null -> PG 23502 -> 500）
+    const allProgress = [
+      ...boundary.savePayloads.map((p) => p.progress),
+      ...boundary.setPayloads.map((p) => p.progress),
+    ];
+    const explicit = allProgress.filter((v) => v !== undefined);
     // eslint-disable-next-line no-console
     origConsoleError(
-      `[PROBE BUG-2026-12-27-01][d] 持久化边界汇总: save()实参序列 progress = ${JSON.stringify(saveProgresses)}; update set()实参序列 progress = ${JSON.stringify(setProgresses)}`,
+      `[PROBE BUG-2026-12-27-01][f] 持久化边界汇总: save()实参序列 progress = ${JSON.stringify(boundary.savePayloads.map((p) => p.progress))}; update set()实参序列 progress = ${JSON.stringify(boundary.setPayloads.map((p) => p.progress))}`,
     );
-    // 本spec至少触达一次save（a/b/c链路必经）且全部带显式progress键（null或数字）
     expect(boundary.savePayloads.length).toBeGreaterThan(0);
-    expect(saveProgresses.some((v) => v === null || typeof v === 'number')).toBe(true);
+    expect(explicit.length).toBeGreaterThan(0); // 正向回归确已携带显式progress触达边界
+    expect(explicit.every((v) => typeof v === 'number')).toBe(true); // null永不出现
+    expect(serverErrors).toHaveLength(0); // 全spec零未处理异常（修复前500路径已封死）
   });
 });
