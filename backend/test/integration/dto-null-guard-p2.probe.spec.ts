@@ -422,4 +422,73 @@ describe(`P2批1 DTO null拒收（4端点9字段 *_REQUIRED） ${PROBE_TAG}`, ()
     );
   });
 
+    describe('P2B1-3 UpdateTaskDependencyDto (PATCH /tasks/:taskId/dependencies/:id)', () => {
+      it.each(FIELD_CASES.dependency)('拒null: $field -> 400 含$code', async ({ field, code }) => {
+        const err = await captureRejection(UpdateTaskDependencyDto, { [field]: null });
+        expect(err).toBeInstanceOf(BadRequestException);
+        expect(JSON.stringify(err.getResponse())).toContain(code);
+      });
+      it.each(FIELD_CASES.dependency)('缺省回归: 不传$field 仍放行', async ({ field }) => {
+        const payload: Record<string, unknown> = { resolveAfterHours: 24 };
+        delete payload[field];
+        await expect(transformAs(UpdateTaskDependencyDto, payload)).resolves.toBeDefined();
+      });
+      it.each(FIELD_CASES.dependency)('类型守恒: $field=$legal 仍放行', async ({ field, legal }) => {
+        await expect(transformAs(UpdateTaskDependencyDto, { [field]: legal })).resolves.toBeDefined();
+      });
+      it('反向对照: 类型校验未被误伤（非法枚举/非布尔仍拒）', async () => {
+        await expect(transformAs(UpdateTaskDependencyDto, { dependencyType: 'not_a_type' })).rejects.toThrow();
+        await expect(transformAs(UpdateTaskDependencyDto, { isBlocking: 'yes' })).rejects.toThrow();
+        await expect(transformAs(UpdateTaskDependencyDto, { autoResolve: 'yes' })).rejects.toThrow();
+      });
+    });
+
+  // ═══ P2B1-3: PATCH /tasks/:taskId/dependencies/:id ═══
+  describe('P2B1-3 PATCH /tasks/:taskId/dependencies/:id (UpdateTaskDependencyDto dependencyType/isBlocking/autoResolve)', () => {
+    const cases = FIELD_CASES.dependency;
+    const send = (taskId: string, id: string, body: Record<string, unknown>) =>
+      authed(request(app.getHttpServer()).patch(`/api/v1/tasks/${taskId}/dependencies/${id}`)).send(body);
+
+    it.each(cases)(
+      '拒null: $field:null -> 400 $code 且行零污染',
+      async ({ field, code, col }) => {
+        const { taskId, depId } = await seedDependency();
+        const before = await snapRow('task_dependencies', col, depId);
+        const res = await send(taskId, depId, { [field]: null });
+        origConsoleError(`[P2B1-3][null] PATCH dependencies ${field}:null => HTTP ${res.status} body=${JSON.stringify(res.body)}`);
+        expectNullRejectedAs400(res, code);
+        const after = await snapRow('task_dependencies', col, depId);
+        expect(after.val).toEqual(before.val);
+        expect(after.updated_at).toEqual(before.updated_at);
+      },
+    );
+
+    it.each(cases)(
+      '缺省回归: 不传$field -> 200 行为不变',
+      async ({ field, col }) => {
+        const { taskId, depId } = await seedDependency();
+        const before = await snapRow('task_dependencies', col, depId);
+        const res = await send(taskId, depId, {});
+        expect(res.status).toBe(200);
+        const after = await snapRow('task_dependencies', col, depId);
+        expect(after.val).toEqual(before.val);
+      },
+    );
+
+    it.each(cases)(
+      '类型守恒: 合法值 $field=$legal -> 200 且落库',
+      async ({ field, legal, col, pre }) => {
+        const { taskId, depId } = await seedDependency();
+        if (pre !== undefined) {
+          const preRes = await send(taskId, depId, { [field]: pre });
+          expect(preRes.status).toBe(200);
+        }
+        const res = await send(taskId, depId, { [field]: legal });
+        expect(res.status).toBe(200);
+        const after = await snapRow('task_dependencies', col, depId);
+        expect(after.val).toEqual(legal);
+      },
+    );
+  });
+
 });

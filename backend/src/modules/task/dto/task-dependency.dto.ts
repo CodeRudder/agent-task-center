@@ -1,4 +1,4 @@
-import { IsEnum, IsBoolean, IsOptional, IsInt, IsUUID, Min, Max, IsArray, ArrayNotEmpty } from 'class-validator';
+import { IsEnum, IsBoolean, IsOptional, IsInt, IsUUID, Min, Max, IsArray, ArrayNotEmpty, ValidateIf, IsDefined } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { DependencyType } from '../entities/task-dependency.entity';
 
@@ -36,18 +36,21 @@ export class CreateTaskDependencyDto {
 
 export class UpdateTaskDependencyDto {
   @ApiPropertyOptional({ description: '依赖类型', enum: DependencyType })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsDefined({ message: 'DEPENDENCY_TYPE_REQUIRED: dependencyType must not be null' })
   @IsEnum(DependencyType)
-  @IsOptional()
   dependencyType?: DependencyType;
 
   @ApiPropertyOptional({ description: '是否阻塞' })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsDefined({ message: 'IS_BLOCKING_REQUIRED: isBlocking must not be null' })
   @IsBoolean()
-  @IsOptional()
   isBlocking?: boolean;
 
   @ApiPropertyOptional({ description: '自动解决' })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsDefined({ message: 'AUTO_RESOLVE_REQUIRED: autoResolve must not be null' })
   @IsBoolean()
-  @IsOptional()
   autoResolve?: boolean;
 
   @ApiPropertyOptional({ description: '自动解决后时间（小时）' })

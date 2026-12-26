@@ -51,13 +51,15 @@ export class TaskDependencyService {
 
   async update(id: string, dto: UpdateTaskDependencyDto): Promise<TaskDependency> {
     const dependency = await this.findOne(id);
-    if (dto.dependencyType !== undefined) {
+    // P2批1纵深防御: null已被DTO层400拒绝（DEPENDENCY_TYPE_REQUIRED等），此处守卫
+    // 由 !== undefined 收紧为 != null，防绕过管道直调服务时null穿透落库（审计#17）。
+    if (dto.dependencyType != null) {
       dependency.dependencyType = dto.dependencyType;
     }
-    if (dto.isBlocking !== undefined) {
+    if (dto.isBlocking != null) {
       dependency.isBlocking = dto.isBlocking;
     }
-    if (dto.autoResolve !== undefined) {
+    if (dto.autoResolve != null) {
       dependency.autoResolve = dto.autoResolve;
     }
     if (dto.resolveAfterHours !== undefined) {
