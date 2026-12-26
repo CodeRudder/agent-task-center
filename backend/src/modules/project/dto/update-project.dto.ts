@@ -1,10 +1,11 @@
-import { IsString, IsOptional, MaxLength, IsDateString } from 'class-validator';
+import { IsString, IsOptional, MaxLength, IsDateString, ValidateIf, IsDefined } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
 
 export class UpdateProjectDto {
   @ApiProperty({ description: '项目名称', example: 'V5.4开发项目（更新）', required: false })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsDefined({ message: 'NAME_REQUIRED: name must not be null' })
   @IsString()
-  @IsOptional()
   @MaxLength(255, { message: '项目名称最多255个字符' })
   name?: string;
 
@@ -15,8 +16,9 @@ export class UpdateProjectDto {
   description?: string;
 
   @ApiProperty({ description: '项目状态', example: 'active', enum: ['active', 'archived', 'deleted'], required: false })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsDefined({ message: 'STATUS_REQUIRED: status must not be null' })
   @IsString()
-  @IsOptional()
   @MaxLength(20, { message: '项目状态最多20个字符' })
   status?: string;
 
