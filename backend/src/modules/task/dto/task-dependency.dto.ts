@@ -12,18 +12,21 @@ export class CreateTaskDependencyDto {
   dependsOnTaskId: string;
 
   @ApiPropertyOptional({ description: '依赖类型', enum: DependencyType })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsDefined({ message: 'DEPENDENCY_TYPE_REQUIRED: dependencyType must not be null (NOT NULL column)' })
   @IsEnum(DependencyType)
-  @IsOptional()
   dependencyType?: DependencyType;
 
   @ApiPropertyOptional({ description: '是否阻塞' })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsDefined({ message: 'IS_BLOCKING_REQUIRED: isBlocking must not be null (NOT NULL column)' })
   @IsBoolean()
-  @IsOptional()
   isBlocking?: boolean;
 
   @ApiPropertyOptional({ description: '自动解决' })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsDefined({ message: 'AUTO_RESOLVE_REQUIRED: autoResolve must not be null (NOT NULL column)' })
   @IsBoolean()
-  @IsOptional()
   autoResolve?: boolean;
 
   @ApiPropertyOptional({ description: '自动解决后时间（小时）' })
