@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString, IsOptional, MaxLength, IsHexColor } from 'class-validator';
+import { IsString, IsOptional, MaxLength, IsHexColor, IsDefined, ValidateIf } from 'class-validator';
 
 export class CreateTagDto {
   @ApiProperty({ description: '标签名称', example: '紧急', maxLength: 50 })
@@ -13,7 +13,8 @@ export class CreateTagDto {
   description?: string;
 
   @ApiProperty({ description: '标签颜色（HEX格式）', example: '#EF4444', default: '#3B82F6' })
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
+  @IsDefined({ message: 'COLOR_REQUIRED: color must not be null (NOT NULL column)' })
   @IsHexColor()
   color?: string;
 }
