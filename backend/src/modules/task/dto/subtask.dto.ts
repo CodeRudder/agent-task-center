@@ -1,4 +1,4 @@
-import { IsString, IsBoolean, IsOptional, IsInt, IsUUID } from 'class-validator';
+import { IsString, IsBoolean, IsOptional, IsInt, IsUUID, ValidateIf, IsDefined } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateSubtaskDto {
@@ -24,8 +24,9 @@ export class CreateSubtaskDto {
 
 export class UpdateSubtaskDto {
   @ApiPropertyOptional({ description: '子任务标题' })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsDefined({ message: 'TITLE_REQUIRED: title must not be null' })
   @IsString()
-  @IsOptional()
   title?: string;
 
   @ApiPropertyOptional({ description: '子任务描述' })
@@ -34,13 +35,15 @@ export class UpdateSubtaskDto {
   description?: string;
 
   @ApiPropertyOptional({ description: '排序顺序' })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsDefined({ message: 'SORT_ORDER_REQUIRED: sortOrder must not be null' })
   @IsInt()
-  @IsOptional()
   sortOrder?: number;
 
   @ApiPropertyOptional({ description: '是否完成' })
+  @ValidateIf((_, v) => v !== undefined)
+  @IsDefined({ message: 'COMPLETED_REQUIRED: completed must not be null' })
   @IsBoolean()
-  @IsOptional()
   completed?: boolean;
 }
 
