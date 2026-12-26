@@ -17,8 +17,9 @@ export class CreateSubtaskDto {
   description?: string;
 
   @ApiPropertyOptional({ description: '排序顺序', default: 0 })
+  @ValidateIf((_, value) => value !== undefined)
+  @IsDefined({ message: 'SORT_ORDER_REQUIRED: sortOrder must not be null (NOT NULL column)' })
   @IsInt()
-  @IsOptional()
   sortOrder?: number;
 }
 
