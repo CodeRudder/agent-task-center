@@ -45,8 +45,8 @@ const prodPipe = new ValidationPipe({
 const PROBE_TAG = 'PROBE-BUG-2026-12-27-01';
 const TEST_DB: Record<string, string> = { DB_PORT: '5433', DB_DATABASE: 'agent_task_test' };
 
-/** TEST库种子agent（worker_agent 含 task:create，同FK集成spec的种子约定） */
-const SEED_AGENT_ID = 'b0000000-0000-0000-0000-000000000001';
+/** TEST库种子agent（b0000000-…，2026-12-27 P3规范化后RFC v4格式 scripts/migrate-seed-uuids.js） */
+const SEED_AGENT_ID = 'b0000000-0000-4000-8000-000000000001';
 
 describe(`BUG-2026-12-27-01 progress:null 修复回归（null显式拒绝400 PROGRESS_REQUIRED） ${PROBE_TAG}`, () => {
   // ─── 层1: 校验层实证（确定性，不依赖DB） ───

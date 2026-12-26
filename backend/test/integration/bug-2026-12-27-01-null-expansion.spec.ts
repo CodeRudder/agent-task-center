@@ -49,8 +49,9 @@ const PROBE_TAG = 'PROBE-BUG-EXP-2026-12-27-01';
 const TEST_DB: Record<string, string> = { DB_PORT: '5433', DB_DATABASE: 'agent_task_test' };
 
 /** TEST库种子agent（worker_agent/ONLINE，与探针spec的 ...001 分桶: AgentRateLimitGuard 按agent身份在Redis
- * 计数（写10次/60s），独立身份隔离跨suite/跨次运行的共享窗口，防probe正向回归被429污染（测试隔离性）。 */
-const SEED_AGENT_ID = 'b0000000-0000-0000-0000-000000000003';
+ * 计数（写10次/60s），独立身份隔离跨suite/跨次运行的共享窗口，防probe正向回归被429污染（测试隔离性）。
+ * 2026-12-27 P3规范化后RFC v4格式（scripts/migrate-seed-uuids.js）。 */
+const SEED_AGENT_ID = 'b0000000-0000-4000-8000-000000000003';
 
 describe(`BUG-2026-12-27-01 扩容: status/priority:null 显式拒绝400（STATUS_REQUIRED/PRIORITY_REQUIRED） ${PROBE_TAG}`, () => {
   // ─── 层1: 校验层实证（确定性，不依赖DB） ───
