@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString, IsOptional, MaxLength, IsHexColor } from 'class-validator';
+import { IsString, IsOptional, MaxLength, IsHexColor, IsDefined, ValidateIf } from 'class-validator';
 
 export class CreateCategoryDto {
   @ApiProperty({ description: '分类名称', example: '产品设计', maxLength: 50 })
@@ -13,7 +13,8 @@ export class CreateCategoryDto {
   description?: string;
 
   @ApiProperty({ description: '分类颜色（HEX格式）', example: '#10B981', default: '#10B981' })
-  @IsOptional()
+  @ValidateIf((_, value) => value !== undefined)
+  @IsDefined({ message: 'COLOR_REQUIRED: color must not be null (NOT NULL column)' })
   @IsHexColor()
   color?: string;
 }
