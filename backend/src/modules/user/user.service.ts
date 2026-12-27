@@ -41,15 +41,6 @@ export class UserService {
     });
   }
 
-  async updateProfile(
-    id: string,
-    updateData: Partial<User>,
-  ): Promise<User> {
-    const user = await this.findById(id);
-    Object.assign(user, updateData);
-    return this.userRepository.save(user);
-  }
-
   /**
    * 分页查询用户（支持筛选和搜索）
    */

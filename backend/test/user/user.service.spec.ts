@@ -104,21 +104,6 @@ describe('UserService', () => {
     });
   });
 
-  describe('updateProfile', () => {
-    it('should_merge_and_save_when_user_exists', async () => {
-      userRepo.findOne.mockResolvedValue(mkUser());
-      const result = await svc.updateProfile('u1', { displayName: 'Alice2', bio: 'hi' });
-      expect(result.displayName).toBe('Alice2');
-      expect(userRepo.save).toHaveBeenCalledWith(expect.objectContaining({ displayName: 'Alice2', bio: 'hi' }));
-    });
-
-    it('should_throw_404_when_profile_target_missing', async () => {
-      const err = await svc.updateProfile('ghost', { displayName: 'x' }).catch((e) => e);
-      expect(err).toBeInstanceOf(NotFoundException);
-      expect(userRepo.save).not.toHaveBeenCalled();
-    });
-  });
-
   describe('findAllWithPagination', () => {
     it('should_apply_default_paging_and_map_response_shape_when_no_filters', async () => {
       const qb = mkQb([mkUser()], 1);

@@ -1,5 +1,5 @@
-import { IsEnum, IsUUID, IsOptional } from 'class-validator';
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { IsEnum } from 'class-validator';
+import { ApiProperty } from '@nestjs/swagger';
 import { VoteType } from './vote.entity';
 
 export class CreateVoteDto {
@@ -10,17 +10,6 @@ export class CreateVoteDto {
   })
   @IsEnum(VoteType)
   voteType: VoteType;
-}
-
-export class UpdateVoteDto {
-  @ApiPropertyOptional({ 
-    description: 'Vote type', 
-    enum: VoteType,
-    example: VoteType.UPVOTE,
-  })
-  @IsOptional()
-  @IsEnum(VoteType)
-  voteType?: VoteType;
 }
 
 export class VoteResponseDto {
