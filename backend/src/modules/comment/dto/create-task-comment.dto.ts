@@ -29,18 +29,19 @@ export class CreateTaskCommentDto {
   parentId?: string;
 
   @ApiPropertyOptional({
-    example: ['alice', 'bob'],
+    example: ['claw2-qa', 'dev1'],
     // BUG卡2026-12-27-0840（mentions契约矛盾消除·DTO对齐service/FE）：
     // FE契约=mentions传username数组；service.create统一经userRepository(username→users.id域)解析，
     // 查无→400 UNKNOWN_MENTION。原@IsUUID('4')与该契约矛盾（username→DTO 400 / UUID→UNKNOWN_MENTION两态皆死）。
-    // 上限255=users.username列同款宽度（varchar(255)默认，见user.entity.ts @Column({unique:true})）。
-    description: '被@的用户username列表（FE契约，服务端解析到users.id域，未知用户名400 UNKNOWN_MENTION）',
+    // 上限100=TEST库users.username实列宽度（character varying(100)，information_schema已核；
+    // 迁移链基线无长度声明、DB实值为准——design v14-b1·§二对版修正：255→100）。
+    description: '被@的用户username列表（FE契约；任一条目不存在→400 UNKNOWN_MENTION: <首名>，整条拒绝）',
     type: [String],
   })
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
-  @MaxLength(255, { each: true })
+  @MaxLength(100, { each: true, message: 'mentions条目不得超过100字符（对齐users.username列宽）' })
   mentions?: string[];
 
   @ApiPropertyOptional({

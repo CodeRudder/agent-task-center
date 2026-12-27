@@ -161,6 +161,24 @@ describe('TaskController POST /tasks/:id/comments DTO binding (BUG-01/BUG-07)', 
     );
   });
 
+  it('should_201_when_mentions_entry_exactly_100_chars_maxlength_boundary', async () => {
+    // design v14-b1·§四.2边界：100字符=username上限，DTO放行
+    const name = 'a'.repeat(100);
+    const res = await post({ content: 'x', mentions: [name] });
+    expect(res.status).toBe(201);
+    expect(commentService.create).toHaveBeenCalledWith(
+      { id: 'user-1', role: 'admin' },
+      { content: 'x', mentions: [name], taskId: TASK_ID },
+    );
+  });
+
+  it('should_400_when_mentions_entry_101_chars_exceeds_maxlength_100', async () => {
+    // MaxLength(100)对版实证：users.username实列varchar(100)（design v14-b1·§二，255→100修正）
+    const res = await post({ content: 'x', mentions: ['a'.repeat(101)] });
+    expect(res.status).toBe(400);
+    expect(commentService.create).not.toHaveBeenCalled();
+  });
+
   it('should_400_when_notifyUsers_not_uuid_still_enforced', async () => {
     // notifyUsers不在本BUG卡范围：UUID校验保持不放松（休眠字段，后续卡片处理）
     const res = await post({ content: 'x', notifyUsers: ['not-a-uuid'] });

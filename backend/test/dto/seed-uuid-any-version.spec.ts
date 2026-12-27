@@ -46,14 +46,27 @@ describe('TD-2026-12-04-01 seed UUID any-version validation', () => {
     expect(await validate(dto)).toHaveLength(0);
   });
 
-  it('should_still_reject_non_uuid_garbage_after_relaxation', async () => {
+  it('should_still_reject_non_uuid_garbage_in_notifyUsers_after_relaxation', async () => {
+    // v1.4-B1（design§四.5）：原mentions负例语义已迁移——mentions改username域（DTO只校验长度，
+    // 查无名→service层400 UNKNOWN_MENTION，comment.mentions-resolver.spec锁定）；
+    // 负例移至notifyUsers：不在本卡范围，UUID形状校验保持不放松。
     const dto = plainToInstance(CreateCommentDto, {
       taskId: V4_UUID,
       content: 'x',
-      mentions: ['not-a-uuid', '12345'],
+      notifyUsers: ['not-a-uuid', '12345'],
     } as any);
     const errors = await validate(dto);
-    expect(errors.some((e) => e.property === 'mentions')).toBe(true);
+    expect(errors.some((e) => e.property === 'notifyUsers')).toBe(true);
+  });
+
+  it('should_accept_username_shaped_mentions_at_dto_level_after_v14_b1_flip', async () => {
+    // v1.4-B1翻转实证：非UUID串是合法username形状，mentions DTO不再拒（原负例语义迁移UNKNOWN_MENTION）
+    const dto = plainToInstance(CreateCommentDto, {
+      taskId: V4_UUID,
+      content: 'x',
+      mentions: ['not-a-uuid', 'claw2-qa'],
+    } as any);
+    expect(await validate(dto)).toHaveLength(0);
   });
 
   it('should_remain_compatible_with_v4_uuids_after_relaxation', async () => {
