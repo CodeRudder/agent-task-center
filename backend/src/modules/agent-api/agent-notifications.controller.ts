@@ -9,6 +9,8 @@ import {
   UseGuards,
   Request,
   BadRequestException,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { ApiTokenGuard } from '../auth/guards/api-token.guard';
@@ -69,6 +71,10 @@ export class AgentNotificationsController {
   @ApiOperation({ summary: 'Agent标记通知已读' })
   @ApiResponse({ status: 200, description: '已标记为已读' })
   @ApiResponse({ status: 401, description: '未授权' })
+  // BUG-2026-12-03-03 (v1.4卫生批): Nest @Post默认201 vs @ApiResponse声明200漂移。
+  // 本注解统一该端点全部成功返回路径（markAll分支+notificationIds分支）为200，
+  // 400错误路径（空载荷）不受影响。
+  @HttpCode(HttpStatus.OK)
   async markAsRead(
     @Body() markReadDto: MarkNotificationsReadDto,
     @Request() req,

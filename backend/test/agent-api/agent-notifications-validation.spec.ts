@@ -44,4 +44,15 @@ describe('AgentNotificationsController markRead validation (should_xxx_when_xxx)
       '请提供notificationIds或设置markAll为true',
     );
   });
+
+  // BUG-2026-12-03-03 (v1.4卫生批): POST /agent/notifications/read Nest @Post默认201
+  // vs @ApiResponse声明200漂移。契约钉：@HttpCode(HttpStatus.OK)元数据=200，
+  // 覆盖该端点全部成功返回路径（markAll分支+notificationIds分支统一200，QA矩阵判据）。
+  it('should_declare_httpcode_200_on_markread_handler_when_aligning_impl_with_api_declaration (BUG-03-03)', () => {
+    const code: number | undefined = Reflect.getMetadata(
+      '__httpCode__',
+      AgentNotificationsController.prototype.markAsRead,
+    );
+    expect(code).toBe(200);
+  });
 });
