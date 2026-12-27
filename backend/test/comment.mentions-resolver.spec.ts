@@ -23,11 +23,19 @@ describe('CommentService mentions resolver (v1.0.14 P1-recipient)', () => {
   const mentionRepo = { create: jest.fn(), save: jest.fn() };
   const historyRepo = {};
   const notificationSvc = { createCommentMentionNotification: jest.fn() };
+  const manager = {
+    findOne: jest.fn(),
+    create: jest.fn((_e, payload) => ({ ...payload, id: 'c1' })),
+    save: jest.fn(async (x) => (Array.isArray(x) ? x : { ...x, id: 'c1' })),
+  };
   const dataSource = {
     manager: {
+      ...manager,
+      // TD-003/T1任务存在性检查：manager.findOne(Task)必须命中
       findOne: jest.fn().mockResolvedValue({ id: 'task-1', creatorId: 'u-owner' }),
     },
-    transaction: jest.fn(async (_cb: any) => ({ id: 'c-1' })),
+    // BUG卡2026-12-27-0840：transaction真实执行回调（原直接返回），以断言mention行落users.id域
+    transaction: jest.fn(async (cb: any) => cb(dataSource.manager)),
   };
 
   beforeAll(async () => {
@@ -51,6 +59,11 @@ describe('CommentService mentions resolver (v1.0.14 P1-recipient)', () => {
     userRepo.findOne.mockResolvedValue({ id: 'u-100' });
     await service.create({ id: 'u-1' } as any, { taskId: 'task-1', content: 'hi', mentions: ['alice'] } as any);
     expect(userRepo.findOne).toHaveBeenCalledWith({ where: { username: 'alice' }, select: ['id'] });
+    // BUG卡2026-12-27-0840：已存在username→201且mention行落users.id域（=JWT sub域），非username原值
+    expect(manager.create).toHaveBeenCalledWith(
+      CommentMention,
+      expect.objectContaining({ commentId: 'c1', mentionedUserId: 'u-100' }),
+    );
   });
 
   it('should_throw_400_unknown_mention_when_username_not_found', async () => {

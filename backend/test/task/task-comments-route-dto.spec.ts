@@ -96,18 +96,19 @@ describe('TaskController POST /tasks/:id/comments DTO binding (BUG-01/BUG-07)', 
   });
 
   it('should_201_when_valid_payload_with_parentId_mentions_notifyUsers', async () => {
+    // BUG卡2026-12-27-0840：mentions契约对齐FE username域——fixture改username格式（notifyUsers仍UUID域不受影响）
     const parentId = '223e4567-e89b-42d3-a456-426614174000';
     const uid = '323e4567-e89b-42d3-a456-426614174000';
     const res = await post({
       content: '带引用与提及的评论',
       parentId,
-      mentions: [uid],
+      mentions: ['qa-mention-user'],
       notifyUsers: [uid],
     });
     expect(res.status).toBe(201);
     expect(commentService.create).toHaveBeenCalledWith(
       { id: 'user-1', role: 'admin' },
-      { content: '带引用与提及的评论', parentId, mentions: [uid], notifyUsers: [uid], taskId: TASK_ID },
+      { content: '带引用与提及的评论', parentId, mentions: ['qa-mention-user'], notifyUsers: [uid], taskId: TASK_ID },
     );
   });
 
@@ -127,8 +128,42 @@ describe('TaskController POST /tasks/:id/comments DTO binding (BUG-01/BUG-07)', 
     expect(commentService.create).not.toHaveBeenCalled();
   });
 
-  it('should_400_when_mentions_not_uuid_array', async () => {
+  // ── BUG卡2026-12-27-0840：mentions契约矛盾消除（DTO对齐service/FE username域）──
+  // 原断言 should_400_when_mentions_not_uuid_array 基于DTO @IsUUID('4')，与service
+  // 「mentions传username数组→userRepository解析→查无400 UNKNOWN_MENTION」的FE契约矛盾
+  // （username被DTO拒 / UUID被service拒，两态皆不可用）。本组断言锁定新契约：
+  // DTO放行username域；service严格语义由 comment.mentions-resolver.spec 单独锁定。
+  it('should_201_when_mentions_username_array_passes_dto_fe_contract', async () => {
+    const res = await post({ content: 'x', mentions: ['alice'] });
+    expect(res.status).toBe(201);
+    expect(commentService.create).toHaveBeenCalledWith(
+      { id: 'user-1', role: 'admin' },
+      { content: 'x', mentions: ['alice'], taskId: TASK_ID },
+    );
+  });
+
+  it('should_201_when_mentions_not_a_uuid_no_longer_rejected_by_dto', async () => {
+    // 契约修复实证：'not-a-uuid'是合法username形状，DTO不再拒；service层查无→400 UNKNOWN_MENTION（resolver spec锁定）
     const res = await post({ content: 'x', mentions: ['not-a-uuid'] });
+    expect(res.status).toBe(201);
+    expect(commentService.create).toHaveBeenCalledWith(
+      { id: 'user-1', role: 'admin' },
+      { content: 'x', mentions: ['not-a-uuid'], taskId: TASK_ID },
+    );
+  });
+
+  it('should_201_when_mentions_empty_array_passes_dto', async () => {
+    const res = await post({ content: 'x', mentions: [] });
+    expect(res.status).toBe(201);
+    expect(commentService.create).toHaveBeenCalledWith(
+      { id: 'user-1', role: 'admin' },
+      { content: 'x', mentions: [], taskId: TASK_ID },
+    );
+  });
+
+  it('should_400_when_notifyUsers_not_uuid_still_enforced', async () => {
+    // notifyUsers不在本BUG卡范围：UUID校验保持不放松（休眠字段，后续卡片处理）
+    const res = await post({ content: 'x', notifyUsers: ['not-a-uuid'] });
     expect(res.status).toBe(400);
     expect(commentService.create).not.toHaveBeenCalled();
   });

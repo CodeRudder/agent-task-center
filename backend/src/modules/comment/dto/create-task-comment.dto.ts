@@ -29,13 +29,18 @@ export class CreateTaskCommentDto {
   parentId?: string;
 
   @ApiPropertyOptional({
-    example: ['user-uuid-1', 'user-uuid-2'],
-    description: '被@的用户ID列表',
+    example: ['alice', 'bob'],
+    // BUG卡2026-12-27-0840（mentions契约矛盾消除·DTO对齐service/FE）：
+    // FE契约=mentions传username数组；service.create统一经userRepository(username→users.id域)解析，
+    // 查无→400 UNKNOWN_MENTION。原@IsUUID('4')与该契约矛盾（username→DTO 400 / UUID→UNKNOWN_MENTION两态皆死）。
+    // 上限255=users.username列同款宽度（varchar(255)默认，见user.entity.ts @Column({unique:true})）。
+    description: '被@的用户username列表（FE契约，服务端解析到users.id域，未知用户名400 UNKNOWN_MENTION）',
     type: [String],
   })
   @IsOptional()
   @IsArray()
-  @IsUUID('4', { each: true })
+  @IsString({ each: true })
+  @MaxLength(255, { each: true })
   mentions?: string[];
 
   @ApiPropertyOptional({
