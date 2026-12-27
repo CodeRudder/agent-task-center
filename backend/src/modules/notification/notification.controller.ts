@@ -4,14 +4,26 @@ import {
   Post,
   Body,
   Patch,
+  Put,
   Param,
   Delete,
   Query,
   Request,
   ParseUUIDPipe,
   UseGuards,
+  Sse,
+  HttpCode,
+  HttpStatus,
+  Header,
+  BadRequestException,
 } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { Observable } from 'rxjs';
+import { MessageEvent } from '@nestjs/common';
+import { NotificationStreamService } from './notification-stream.service';
+import {
+  NotificationPreferencesDto,
+} from './dto/notification.dto';
 import { NotificationService } from './notification.service';
 import { CreateNotificationDto, QueryNotificationDto, UpdateNotificationDto, MarkAsReadDto, PushNotificationDto } from './dto/notification.dto';
 import { Notification } from './entities/notification.entity';
@@ -24,7 +36,66 @@ import { RequirePermissions as Permissions } from '../auth/decorators/permission
 @Controller('notifications')
 @UseGuards(JwtAuthGuard)
 export class NotificationController {
-  constructor(private readonly notificationService: NotificationService) {}
+  constructor(
+    private readonly notificationService: NotificationService,
+    private readonly notificationStreamService: NotificationStreamService,
+  ) {}
+
+  /**
+   * v1.0.13 SSE批（T1-1传输层；scope稿md5 aebbb9f8会签）:
+   * GET /notifications/stream — fetch-stream（FE fetch+ReadableStream，Authorization头鉴权）
+   * - notification.created 纯失效信号 {id,type,createdAt}；heartbeat 20s；无replay
+   * - SSE路由置于:路由之前声明（防参数吞并）
+   */
+  @Sse('stream')
+  @Header('X-Accel-Buffering', 'no')
+  @ApiOperation({ summary: 'Notification stream (SSE, fetch-stream auth)' })
+  @ApiResponse({ status: 200, description: 'text/event-stream: notification.created | heartbeat' })
+  stream(@Request() req: any): Observable<MessageEvent> {
+    const userId = req.user.id as string;
+    return new Observable<MessageEvent>((subscriber) => {
+      let tornDown = false;
+      const emit = (event: string, data: unknown) => {
+        if (tornDown || subscriber.closed) {
+          return;
+        }
+        subscriber.next({ event, data } as MessageEvent);
+      };
+      const unsubscribe = this.notificationStreamService.subscribe(
+        userId,
+        (signal) => emit('notification.created', signal),
+      );
+      const heartbeat = setInterval(
+        () => emit('heartbeat', { ts: new Date().toISOString() }),
+        20_000,
+      );
+      return () => {
+        tornDown = true;
+        clearInterval(heartbeat);
+        unsubscribe();
+      };
+    });
+  }
+
+  // ===== v1.0.13 偏好存侧（T1-2；管道不接=v1.0.14激活）=====
+
+  @Get('preferences')
+  @ApiOperation({ summary: 'Get notification preferences (defaults when unset)' })
+  @ApiResponse({ status: 200, description: 'Preferences retrieved (defaults if no row)' })
+  async getPreferences(@Request() req: any): Promise<NotificationPreferencesDto> {
+    return this.notificationService.getPreferences(req.user.id);
+  }
+
+  @Put('preferences')
+  @ApiOperation({ summary: 'Replace notification preferences (full-object PUT)' })
+  @ApiResponse({ status: 200, description: 'Preferences saved' })
+  @ApiResponse({ status: 400, description: 'Validation failed (whitelist/required/start==end/HH:mm)' })
+  async updatePreferences(
+    @Body() prefs: NotificationPreferencesDto,
+    @Request() req: any,
+  ): Promise<NotificationPreferencesDto> {
+    return this.notificationService.updatePreferences(req.user.id, prefs);
+  }
 
   @Get()
   @ApiOperation({ summary: 'Get all notifications for current agent' })
@@ -122,15 +193,22 @@ export class NotificationController {
   @ApiOperation({ summary: 'Delete multiple notifications' })
   @ApiResponse({ status: 200, description: 'Notifications deleted successfully' })
   async removeMany(
-    @Body() body: { notificationIds: string[] },
+    @Body() body: { notificationIds?: string[] },
     @Request() req: any,
   ): Promise<{ count: number }> {
-    return this.notificationService.removeMany(body.notificationIds, req.user.id);
+    // v1.0.14收尾批债②：空body/空数组→400（QA债②实证DELETE /notifications/空id+尾斜杠命中本路由→原TypeError 500）
+    const ids = body?.notificationIds;
+    if (!Array.isArray(ids) || ids.length === 0) {
+      throw new BadRequestException('notificationIds (non-empty array) is required');
+    }
+    return this.notificationService.removeMany(ids, req.user.id);
   }
 
   @Delete(':id')
-  @ApiOperation({ summary: 'Delete notification' })
-  @ApiResponse({ status: 200, description: 'Notification deleted successfully' })
+  @ApiOperation({ summary: 'Delete notification (idempotent: unknown id still 204)' })
+  @ApiResponse({ status: 204, description: 'Notification deleted (or already absent — idempotent)' })
+  @ApiResponse({ status: 403, description: 'Notification exists but belongs to another user' })
+  @HttpCode(HttpStatus.NO_CONTENT)
   async remove(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Request() req: any,

@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, ForbiddenException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException, BadRequestException, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource, IsNull } from 'typeorm';
 import { Comment } from './entities/comment.entity';
@@ -62,22 +62,22 @@ export class CommentService {
       throw new ForbiddenException('无权在该任务下评论');
     }
 
-    // 自动解析@提及，合并前端传递的mentions
+    // v1.0.14 P1-recipient：mentions单一解析点（domain-normalization §2b，architect裁定b主修）
+    // FE契约=mentions传username数组；全部条目（含正文@解析）统一经userRepository解析到users.id域
+    // （=JWT sub域）；查无→400 UNKNOWN_MENTION（拒绝未识别，不静默丢弃；agent-UUID伪装/不存在用户名两态同此）
     const parsedMentions = this.parseMentions(content);
-
-    // 将用户名转换为用户ID
-    const mentionUserIds: string[] = [];
-    for (const username of parsedMentions) {
+    const mentionEntries = [...new Set([...(mentions || []), ...parsedMentions])];
+    const finalMentions: string[] = [];
+    for (const entry of mentionEntries) {
       const user = await this.userRepository.findOne({
-        where: { username },
+        where: { username: entry },
         select: ['id'],
       });
-      if (user) {
-        mentionUserIds.push(user.id);
+      if (!user) {
+        throw new BadRequestException(`UNKNOWN_MENTION: ${entry}`);
       }
+      finalMentions.push(user.id);
     }
-
-    const finalMentions = [...new Set([...(mentions || []), ...mentionUserIds])];
 
     // 使用事务创建评论和@提及
     const comment = await this.dataSource.transaction(async (manager) => {
