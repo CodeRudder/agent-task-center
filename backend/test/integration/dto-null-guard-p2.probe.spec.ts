@@ -582,9 +582,9 @@ describe(`P2批1 DTO null拒收（4端点9字段 *_REQUIRED） ${PROBE_TAG}`, ()
       const res = await send({ name });
       expect(res.status).toBe(201);
       const row = await b3RowByName('task_templates', name);
-      // 断言当前既有行为（本修复不改缺省语义）: TEST库task_templates.category实测为
-      // nullable且无列默认（实体default 'general'与迁移漂移，审计同族观察项，不属本批范围）
-      expect(row.category).toBeNull();
+      // 断言漂移直修后DB态（2026-12-27 06:45 DB直修：category列=NOT NULL DEFAULT 'general'，
+      // 记录见docs/db/2026-12-27-testdb-schema-drift-fixes.md；PM令批准本探针spec最小更新对齐）
+      expect(row.category).toBe('general');
       expect(row.default_priority).toBe('medium');
       expect(Number(row.estimated_minutes)).toBe(0);
       expect(row.is_active).toBe(true);
