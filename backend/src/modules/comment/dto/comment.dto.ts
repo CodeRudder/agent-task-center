@@ -27,6 +27,7 @@ export class CreateCommentDto {
   @IsArray()
   // TD-2026-12-04-01: 放宽至any-version（seed用户a0000000-…非RFC4122 v4, 格式校验保留）
   // v1.4-B1: username契约对齐（UUID格式校验废止）
+  // v1.4-B1收口：architect批·候PM追认（2026-12-27终裁：MaxLength=100纵深防御，>100字符DTO即拒400）
   // 面B与面A同构（design v14-b1·§二）：同service路径同根断裂——mentions改username域
   // （service统一经userRepository解析，查无→400 UNKNOWN_MENTION）；上限100=users.username实列宽。
   @IsString({ each: true })
