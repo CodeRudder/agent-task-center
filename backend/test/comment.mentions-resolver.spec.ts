@@ -88,4 +88,45 @@ describe('CommentService mentions resolver (v1.0.14 P1-recipient)', () => {
     ).resolves.toBeDefined();
     expect(userRepo.findOne).not.toHaveBeenCalled();
   });
+
+  // D4/B3 边界修复回归钉（architect裁定2026-12-28·v1.4预建池B3）：parseMentions 直测
+  // ① 前置边界守卫：@ 前邻字符属用户名字符集时不触发（邮箱 a@b.c 不再误捕 b.c）
+  it('should_return_no_mentions_when_at_is_preceded_by_username_charset_char', () => {
+    expect(service.parseMentions('a@b.c')).toEqual([]);
+  });
+
+  it('should_capture_only_real_mention_when_email_and_mention_coexist', () => {
+    expect(service.parseMentions('a@b.c @alice')).toEqual(['alice']);
+  });
+
+  // ② 尾随截尾：捕获 token 末尾 [._-]+ 截去（尾点/尾连字符/尾下划线不再吞入 token）
+  it('should_trim_trailing_dot_when_mention_is_followed_by_sentence_punctuation', () => {
+    expect(service.parseMentions('hi @alice.')).toEqual(['alice']);
+  });
+
+  it('should_trim_trailing_hyphen_when_token_ends_with_hyphen', () => {
+    expect(service.parseMentions('@bob-')).toEqual(['bob']);
+  });
+
+  it('should_trim_trailing_underscore_when_token_ends_with_underscore', () => {
+    expect(service.parseMentions('@bob_')).toEqual(['bob']);
+  });
+
+  // 不变式：干净提及原样解析
+  it('should_keep_clean_mention_unchanged_when_no_boundary_noise', () => {
+    expect(service.parseMentions('@alice')).toEqual(['alice']);
+  });
+
+  // 尾随截尾残渣（'.'）不阻塞下一 @ 触发：'@alice.@bob' 双提及全捕获
+  it('should_capture_both_mentions_when_trailing_dot_separates_two_mentions', () => {
+    expect(service.parseMentions('@alice.@bob')).toEqual(['alice', 'bob']);
+  });
+
+  // 空token不产生条目：token 全为尾随截尾字符时截尾后为空，跳过
+  it('should_skip_empty_token_when_token_consists_only_of_trailing_punctuation', () => {
+    expect(service.parseMentions('@-')).toEqual([]);
+    expect(service.parseMentions('@.')).toEqual([]);
+    expect(service.parseMentions('@_')).toEqual([]);
+    expect(service.parseMentions('@')).toEqual([]);
+  });
 });

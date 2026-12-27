@@ -246,14 +246,21 @@ export class CommentService {
     });
   }
 
-  // 解析评论中的@提及
+  // 解析评论中的@提及（D4/B3 边界修复·architect裁定2026-12-28·v1.4预建池B3）
+  // ① 前置边界守卫：@ 前邻字符属用户名字符集时不触发（负向后行断言，杜绝邮箱 a@b.c 误捕）。
+  //    守卫集为 [a-zA-Z0-9_-]（用户名字符集去掉 '.'）：'.' 是尾随截尾产生的分隔残渣
+  //    （如 '@alice.@bob' 的 '.'），不得阻塞下一 @ 触发。
+  // ② 尾随截尾：捕获 token 末尾的 [._-]+ 截去（杜绝 'hi @alice.' 尾点吞入 token）；
+  //    截尾后即为待解析 username，仍走上游 userRepository 单一解析通道；截尾后空 token 不产生条目。
   parseMentions(content: string): string[] {
-    const mentionRegex = /@([a-zA-Z0-9_.-]+)/g; // 只匹配用户名部分（字母、数字、下划线、连字符、点号）
+    const mentionRegex = /(?<![a-zA-Z0-9_-])@([a-zA-Z0-9_.-]+)/g;
     const mentions: string[] = [];
     let match;
 
     while ((match = mentionRegex.exec(content)) !== null) {
-      mentions.push(match[1]);
+      const username = match[1].replace(/[._-]+$/, '');
+      if (!username) continue; // 空token不产生条目
+      mentions.push(username);
     }
 
     return mentions;
