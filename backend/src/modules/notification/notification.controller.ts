@@ -129,6 +129,9 @@ export class NotificationController {
   @Post('read-all')
   @ApiOperation({ summary: 'Mark all notifications as read' })
   @ApiResponse({ status: 200, description: 'All notifications marked as read' })
+  // BUG-2026-12-03-03同构扩面 (v1.4卫生批): Nest @Post默认201 vs @ApiResponse声明200漂移，
+  // 本注解对齐实际返回为200（批量标记语义，无资源创建）。
+  @HttpCode(HttpStatus.OK)
   async markAllAsRead(
     @Request() req: any,
   ): Promise<{ count: number }> {
@@ -138,6 +141,9 @@ export class NotificationController {
   @Post('mark-read')
   @ApiOperation({ summary: 'Mark specific notifications as read' })
   @ApiResponse({ status: 200, description: 'Notifications marked as read' })
+  // BUG-2026-12-03-03同构扩面 (v1.4卫生批): Nest @Post默认201 vs @ApiResponse声明200漂移，
+  // 本注解对齐实际返回为200（批量标记语义，无资源创建）。
+  @HttpCode(HttpStatus.OK)
   async markAsRead(
     @Body() markAsReadDto: MarkAsReadDto,
     @Request() req: any,
@@ -148,6 +154,9 @@ export class NotificationController {
   @Post(':id/read')
   @ApiOperation({ summary: 'Mark notification as read' })
   @ApiResponse({ status: 200, description: 'Notification marked as read' })
+  // BUG-2026-12-03-03同构扩面 (v1.4卫生批): Nest @Post默认201 vs @ApiResponse声明200漂移，
+  // 本注解对齐实际返回为200（单条标记语义，无资源创建）。
+  @HttpCode(HttpStatus.OK)
   async markSingleAsRead(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Request() req: any,

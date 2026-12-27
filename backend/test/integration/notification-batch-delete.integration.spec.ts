@@ -109,7 +109,7 @@ describe('Notification batch delete/read real SQL path (BUG-2026-12-06-01, 22P02
       .post('/api/v1/notifications/mark-read')
       .set('Authorization', `Bearer ${token}`)
       .send({ notificationIds: [n3.id, n4.id] })
-      .expect(201); // POST默认201（控制器未改状态码，契约不变）
+      .expect(200); // BUG-2026-12-03-03同构扩面：控制器已加@HttpCode(200)对齐声明200，契约同步
 
     expect(res.body?.data?.count).toBe(2);
 
