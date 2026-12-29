@@ -141,6 +141,7 @@ Agent API 使用 API Key（`at_<keyId8>_<secret32B base64url>`），签发/撤�
 
 **Status Codes**:
 - `200 OK`: Tasks retrieved successfully
+- `400 Bad Request`: Unknown query parameter — **`limit`/`offset`/`page`/`pageSize` 均 400，此为既定合同（v1.2.x P2-3 裁定，非缺陷）**。本域分页唯一合法参数为 `pageSize`（若需分页请用 `pageSize`；agents 域的 `limit` 参数不适用于 tasks 域）。机制：全局 ValidationPipe `forbidNonWhitelisted: true`，QueryTaskDto 白名单外字段一律拒绝。
 - `401 Unauthorized`: Missing or invalid JWT token
 
 ---
@@ -255,6 +256,12 @@ Agent API 使用 API Key（`at_<keyId8>_<secret32B base64url>`），签发/撤�
 **Field Validation**:
 - `progress` (required): integer, 0-100
 
+**400 文案口径（v1.2.2 / P2-5 统一，user 平面 + agent 平面 UpdateProgressDto 一致）**：
+- progress **缺失或 null** → `400` + `PROGRESS_REQUIRED: ...`（@IsDefined；非整数额外含 `PROGRESS_REQUIRED: progress must be an integer (0-100)`）
+- progress **越界**（<0 或 >100）→ `400` + `PROGRESS_RANGE: ...`（@Min/@Max）
+- class-validator 聚合语义：null 时可能同时返回上述多条 code 文案（message 数组），属正常行为
+- 空 body `{}` → 400 + 字段级 `PROGRESS_REQUIRED` 文案（DTO 层判定，见 §Error Responses 注记）
+
 **Response**:
 ```json
 {
@@ -266,7 +273,7 @@ Agent API 使用 API Key（`at_<keyId8>_<secret32B base64url>`），签发/撤�
 
 **Status Codes**:
 - `200 OK`: Progress updated successfully
-- `400 Bad Request`: Invalid progress value
+- `400 Bad Request`: Invalid progress value（文案口径见上）
 - `404 Not Found`: Task not found
 - `401 Unauthorized`: Missing or invalid JWT token
 
@@ -379,6 +386,17 @@ All error responses follow this format:
 - `401 Unauthorized`: Missing or invalid JWT token
 - `404 Not Found`: Resource not found
 - `500 Internal Server Error`: Server error
+
+**Coded Message Reference（v1.2.2 实测口径，2026-12-30 对齐）**:
+
+| Code | 触发 | HTTP | 平面 |
+|---|---|---|---|
+| `PROGRESS_REQUIRED` | PATCH progress 缺失/null/非整数 | 400 | user + agent 双平面 UpdateProgressDto（P2-5 统一） |
+| `PROGRESS_RANGE` | PATCH progress <0 或 >100 | 400 | 同上 |
+| `BODY_REQUIRED` | 写端点 body 缺失/非对象 JSON | 400 | xss-guard 全局中间件（code 字段在 error detail） |
+
+> **BODY_REQUIRED 可达性注记（INFO，设计一致性）**：live 流量下该字面量实际不可达——body-parser 先行消化边界（缺失 payload→`{}` 走 DTO 字段级 400 文案；字面非法 JSON→body-parser 直接 400），BODY_REQUIRED gate 仅单测路径可达。gate 保留作为防御纵深与设计一致性锚点，非线上可观测文案。
+> 同理：GET /tasks 携带 `limit` → 400 系**既定合同**（forbidNonWhitelisted，见 §2.2），排障时勿按缺陷上报。
 
 ---
 
