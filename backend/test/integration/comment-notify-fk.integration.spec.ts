@@ -8,6 +8,7 @@ import { Notification } from '../../src/modules/notification/entities/notificati
 import { NotificationType } from '../../src/modules/notification/entities/notification.entity';
 import { Task } from '../../src/modules/task/entities/task.entity';
 import { User } from '../../src/modules/user/entities/user.entity';
+import { closeApp } from '../helpers/app-teardown';
 
 /**
  * BUG-2026-12-04-02 集成断言（真库FK层，v1.0.9.3批激活）。
@@ -74,7 +75,7 @@ describe('Comment notification FK chain (BUG-2026-12-04-02, v1.0.9.3)', () => {
   };
 
   afterAll(async () => {
-    await app.close();
+    await closeApp(app);
   });
 
   it('should_persist_comment_added_notification_for_task_creator_across_real_fk', async () => {

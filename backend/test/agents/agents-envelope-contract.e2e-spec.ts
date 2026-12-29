@@ -5,6 +5,7 @@ import request from 'supertest';
 import { AppModule } from '../../src/app.module';
 import { UserPlaneThrottlerGuard } from '../../src/common/guards/user-plane-throttler.guard';
 import { User } from '../../src/modules/user/entities/user.entity';
+import { closeApp } from '../helpers/app-teardown';
 
 /**
  * TD-005 A3: agents域信封单层契约锁 (spec V1-V2, 2026-12-02)
@@ -69,7 +70,7 @@ describe('Agents Envelope Contract E2E (TD-005 A3)', () => {
   });
 
   afterAll(async () => {
-    await app.close();
+    await closeApp(app);
   });
 
   it('POST /agents — 201, 载荷单层 (V1)', async () => {

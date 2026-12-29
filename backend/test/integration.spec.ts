@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
+import { closeApp } from './helpers/app-teardown';
 
 /**
  * Bootstrap-aligned integration tests (v1.1.4 pool, lesson #14 fix).
@@ -54,7 +55,7 @@ describe('Integration Tests', () => {
   });
 
   afterAll(async () => {
-    await app.close();
+    await closeApp(app);
   });
 
   describe('Health Check', () => {

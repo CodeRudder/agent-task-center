@@ -42,6 +42,7 @@ import { CreateCategoryDto } from '../../src/modules/category/dto/create-categor
 import { CreateTagDto } from '../../src/modules/tag/dto/create-tag.dto';
 import { CreateSubtaskDto } from '../../src/modules/task/dto/subtask.dto';
 import { CreateTaskDependencyDto } from '../../src/modules/task/dto/task-dependency.dto';
+import { closeApp } from '../helpers/app-teardown';
 
 /** 层1: 校验管道必须逐项镜像 src/main.ts 全局 ValidationPipe（含显式钉死的隐式转换开关） */
 const prodPipe = new ValidationPipe({
@@ -226,7 +227,7 @@ describe(`P2批1 DTO null拒收（4端点9字段 *_REQUIRED） ${PROBE_TAG}`, ()
 
   afterAll(async () => {
     jest.restoreAllMocks();
-    await app.close();
+    await closeApp(app);
     // env卫生: 还原，避免同worker进程串跑其他suite时env泄漏
     for (const k of Object.keys(TEST_ENV)) delete process.env[k];
   });

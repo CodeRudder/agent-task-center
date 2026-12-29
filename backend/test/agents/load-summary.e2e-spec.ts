@@ -5,6 +5,7 @@ import request from 'supertest';
 import { AppModule } from '../../src/app.module';
 import { UserPlaneThrottlerGuard } from '../../src/common/guards/user-plane-throttler.guard';
 import { User } from '../../src/modules/user/entities/user.entity';
+import { closeApp } from '../helpers/app-teardown';
 
 /**
  * V5.2 P0: GET /agents/load-summary (Architect spec v2 2026-12-01)
@@ -70,7 +71,7 @@ describe('Agents Load-Summary E2E (V5.2 P0)', () => {
   });
 
   afterAll(async () => {
-    await app.close();
+    await closeApp(app);
   });
 
   it('should_return_403_when_non_admin', async () => {

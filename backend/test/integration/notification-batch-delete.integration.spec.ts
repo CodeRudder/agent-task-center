@@ -6,6 +6,7 @@ import { getRepositoryToken } from '@nestjs/typeorm';
 import { In } from 'typeorm';
 import { AppModule } from '../../src/app.module';
 import { Notification } from '../../src/modules/notification/entities/notification.entity';
+import { closeApp } from '../helpers/app-teardown';
 
 /**
  * BUG-2026-12-06-01(P1) 真SQL路径集成断言（PM修复令2026-12-06 21:29——mock层盖不住绑定期行为）。
@@ -69,7 +70,7 @@ describe('Notification batch delete/read real SQL path (BUG-2026-12-06-01, 22P02
   });
 
   afterAll(async () => {
-    await app.close();
+    await closeApp(app);
   });
 
   const seedNotification = async (title: string, recipientUserId = userId) => {

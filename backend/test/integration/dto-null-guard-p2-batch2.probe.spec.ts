@@ -32,6 +32,7 @@ import { UpdateCategoryDto } from '../../src/modules/category/dto/update-categor
 import { UpdateTagDto } from '../../src/modules/tag/dto/update-tag.dto';
 import { UpdateTemplateDto } from '../../src/modules/templates/dto/update-template.dto';
 import { UpdateAgentDto } from '../../src/modules/agents/dto/update-agent.dto';
+import { closeApp } from '../helpers/app-teardown';
 
 /** 层1: 校验管道必须逐项镜像 src/main.ts 全局 ValidationPipe */
 const prodPipe = new ValidationPipe({
@@ -233,7 +234,7 @@ describe(`BUG-2026-12-27-01同族 P2批2: PartialType显式类化 null拒收400 
 
   afterAll(async () => {
     jest.restoreAllMocks();
-    await app.close();
+    await closeApp(app);
     // env卫生: 还原TEST库指向，避免同worker进程串跑其他suite时env泄漏
     delete process.env.DB_PORT;
     delete process.env.DB_DATABASE;

@@ -26,6 +26,7 @@ process.env.DB_DATABASE = 'replay_check';
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'e2e-test-secret';
 
 import { AppModule } from '../../src/app.module';
+import { closeApp } from '../helpers/app-teardown';
 
 describe('BUG-V106-03 e2e: full pipeline penetration (title object payload)', () => {
   let app: INestApplication;
@@ -67,7 +68,7 @@ describe('BUG-V106-03 e2e: full pipeline penetration (title object payload)', ()
   });
 
   afterAll(async () => {
-    await app?.close();
+    if (app) await closeApp(app);
   });
 
   it('CONTRACT (v1.0.7): non-string title rejected 400 through FULL pipeline', async () => {

@@ -33,6 +33,7 @@ import { AppModule } from '../../src/app.module';
 import { CreateTaskDto, UpdateTaskDto } from '../../src/modules/task/dto/task.dto';
 import { CreateAgentTaskDto } from '../../src/modules/agent-api/dto/agent-task.dto';
 import { Task } from '../../src/modules/task/entities/task.entity';
+import { closeApp } from '../helpers/app-teardown';
 
 /** 层1: 校验管道必须逐项镜像 src/main.ts 全局 ValidationPipe（含显式钉死的隐式转换开关） */
 const prodPipe = new ValidationPipe({
@@ -198,7 +199,7 @@ describe(`BUG-2026-12-27-01 progress:null 修复回归（null显式拒绝400 PRO
 
   afterAll(async () => {
     jest.restoreAllMocks();
-    await app.close();
+    await closeApp(app);
     // env卫生: 还原TEST库指向，避免同worker进程串跑其他suite时env泄漏
     delete process.env.DB_PORT;
     delete process.env.DB_DATABASE;
