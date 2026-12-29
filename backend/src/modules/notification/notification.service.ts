@@ -290,6 +290,25 @@ export class NotificationService {
     return await this.persistAndPublish(notification);
   }
 
+  /**
+   * P2-7 (2026-12-30, PM令): sender双域解析 —— 评论通知作者身份可能是user或agent
+   * （V5一等身份；Bug08Relax后comments.author_id可为agents.id），sender列必须按
+   * 身份域分流: authorId∈users.id -> sender_user_id; ∈agents.id -> sender_agent_id;
+   * 双不存在 -> 双空（系统通知语义，CK_notif_sender_atmost1允许）+log。
+   * 修复P2-6④实证缺陷: 此前恒写senderUserId，agent UUID撞FK_notif_sender_user
+   * -> QueryFailedError被comment.service吞 -> 通知静默丢失。
+   */
+  private async resolveSenderColumns(authorId: string): Promise<Partial<Notification>> {
+    const asUser = await this.userRepository.findOne({ where: { id: authorId }, select: ['id'] });
+    if (asUser) return { senderUserId: authorId };
+    const asAgent = await this.agentRepository.findOne({ where: { id: authorId }, select: ['id'] });
+    if (asAgent) return { senderAgentId: authorId };
+    this.logger.warn(
+      `SENDER_DOMAIN_UNKNOWN: authorId=${authorId} 非users/agents域，sender双空落库（系统通知语义）`,
+    );
+    return {};
+  }
+
   async createCommentAddedNotification(
     comment: any,
   ): Promise<Notification | null> {
@@ -297,9 +316,10 @@ export class NotificationService {
       return null;
     }
 
+    const sender = await this.resolveSenderColumns(comment.authorId);
     const notification = this.notificationRepository.create({
       recipientUserId: comment.task.creatorId,
-      senderUserId: comment.authorId,
+      ...sender,
       type: NotificationType.COMMENT_ADDED,
       title: "New comment added",
       content: `A new comment has been added to task "${comment.task.title}".`,
@@ -320,9 +340,10 @@ export class NotificationService {
     comment: any,
     mentionedUserId: string,
   ): Promise<Notification> {
+    const sender = await this.resolveSenderColumns(comment.authorId);
     const notification = this.notificationRepository.create({
       recipientUserId: mentionedUserId,
-      senderUserId: comment.authorId,
+      ...sender,
       type: NotificationType.COMMENT_MENTION,
       title: "You were mentioned in a comment",
       content: `You were mentioned in a comment on task "${comment.task?.title || "Unknown task"}".`,
@@ -348,9 +369,10 @@ export class NotificationService {
       return null;
     }
 
+    const sender = await this.resolveSenderColumns(comment.authorId);
     const notification = this.notificationRepository.create({
       recipientUserId: parentComment.authorId,
-      senderUserId: comment.authorId,
+      ...sender,
       type: NotificationType.COMMENT_REPLY,
       title: "Your comment received a reply",
       content: `Your comment on task "${comment.task?.title || "Unknown task"}" received a reply.`,

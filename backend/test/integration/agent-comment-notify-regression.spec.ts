@@ -13,13 +13,11 @@ import { closeApp } from '../helpers/app-teardown';
  *      recipient_user_id + sender_user_id，type=comment_added）
  *   ③ 403权限边界负例（agent B 评论 agent A 任务 → 403 只能对自己的任务添加评论）
  *
- * 附④ characterisation（documentary lock）: agent作者在user任务评论 → 201，
- * 但通知行=0 —— KNOWN GAP: NotificationService.createCommentAddedNotification 恒写
- * senderUserId=authorId，agent UUID 落 sender_user_id 撞 FK_notif_sender_user，
- * QueryFailedError 被 comment.service try/catch 吞掉（sender域未走双列解析）。
- * 实测证据: TEST库 2026-12-30 live probe（related_task_id 下 0 行）。
- * **翻转条件**: 若后续落地sender双域解析（authorId∈agents→senderAgentId），本断言
- * 必须翻转为 ≥1 行并断言 sender_agent_id=agentA。候PM裁决立卡。
+ * 附④ agent作者在user任务评论 → 201 + 通知落库 sender_agent_id=agent
+ * （P2-7修复翻转，2026-12-30 PM令落地）：NotificationService新增resolveSenderColumns
+ * 双域解析——authorId∈users.id→sender_user_id，∈agents.id→sender_agent_id；
+ * 此前恒写senderUserId致agent UUID撞FK_notif_sender_user静默丢通知（已修）。
+ * comment.service同步收敛：通知失败改结构化NOTIFY_FAIL日志（禁无声）。
  *
  * 自清理: 全部靶数据 title/name 带 p26-spec- 前缀，afterAll 软删（PM靶数据纪律）。
  */
@@ -170,7 +168,7 @@ describe('P2-6 agent评论/通知双路径回归（迁移对账验收锁定）',
     expect(JSON.stringify(j(res))).toContain('只能对自己的任务添加评论');
   });
 
-  it('④ characterisation: agent作者评论user任务→201落库但通知0行（KNOWN GAP, 见文件头翻转条件）', async () => {
+  it('④ P2-7翻转: agent作者评论user任务→201+通知落库sender_agent_id（DualRecipient全口径）', async () => {
     const t = await request(app.getHttpServer())
       .post('/api/v1/tasks')
       .set('Authorization', `Bearer ${u1Token}`)
@@ -188,10 +186,16 @@ describe('P2-6 agent评论/通知双路径回归（迁移对账验收锁定）',
     const cRows = await dataSource.query(`SELECT author_id FROM comments WHERE id = $1`, [cId]);
     expect(cRows[0].author_id).toBe(agentAId);
 
-    // KNOWN GAP锁定: senderUserId=agentUUID撞FK_notif_sender_user→被try/catch吞→0行
+    // P2-7修复: sender双域解析，agent作者→sender_agent_id（不再撞FK_notif_sender_user）
     const nRows = await dataSource.query(
-      `SELECT 1 FROM notifications WHERE related_task_id = $1`, [taskId],
+      `SELECT recipient_user_id, sender_agent_id, sender_user_id, type
+         FROM notifications WHERE related_task_id = $1`,
+      [taskId],
     );
-    expect(nRows.length).toBe(0);
+    expect(nRows.length).toBeGreaterThanOrEqual(1);
+    expect(nRows[0].recipient_user_id).toBe(u1Id);
+    expect(nRows[0].sender_agent_id).toBe(agentAId);
+    expect(nRows[0].sender_user_id).toBeNull();
+    expect(nRows[0].type).toBe('comment_added');
   });
 });

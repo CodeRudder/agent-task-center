@@ -143,8 +143,11 @@ export class CommentService {
         }
       }
     } catch (error) {
-      // 通知发送失败不影响评论创建，只记录日志
-      console.error('Failed to send comment notifications:', error);
+      // P2-7: 通知失败不影响评论创建，但必须留结构化日志痕迹（禁无声吞没）
+      this.logger.error(
+        `NOTIFY_FAIL: commentId=${comment.id} taskId=${taskId} — ${error instanceof Error ? error.message : String(error)}`,
+        error instanceof Error ? error.stack : undefined,
+      );
     }
 
     return comment;
