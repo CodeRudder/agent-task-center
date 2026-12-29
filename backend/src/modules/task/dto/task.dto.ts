@@ -160,9 +160,16 @@ export class UpdateTaskDto {
 
 export class UpdateProgressDto {
   @ApiProperty({ minimum: 0, maximum: 100 })
-  @IsInt()
-  @Min(0)
-  @Max(100)
+  // P2-5 (QA观察项①, 2026-12-30): null/缺省此前落进通用校验数组（"progress must be
+  // an integer number"等3条默认文案），无PROGRESS_REQUIRED口径。
+  // 实现注记: @ValidateIf是属性级门控（连带@IsDefined一起跳过），无法只门控类型/范围
+  // decorator，故采用全decorator带code文案方案——class-validator聚合所有失败项，
+  // null时4条均为PROGRESS_REQUIRED/PROGRESS_RANGE口径，不再有裸默认文案。
+  // 对齐CreateTaskDto/UpdateTaskDto的null-guard文案先例（BUG-2026-12-27-01家族）。
+  @IsDefined({ message: 'PROGRESS_REQUIRED: progress must not be null or missing' })
+  @IsInt({ message: 'PROGRESS_REQUIRED: progress must be an integer (0-100)' })
+  @Min(0, { message: 'PROGRESS_RANGE: progress must be >= 0' })
+  @Max(100, { message: 'PROGRESS_RANGE: progress must be <= 100' })
   progress: number;
 }
 

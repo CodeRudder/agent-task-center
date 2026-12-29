@@ -181,7 +181,7 @@ export class XssGuardMiddleware implements NestMiddleware {
       // endpoint requires a JSON body either way.
       if (BODY_OPTIONAL_ROUTES.some((re) => re.test(req.path ?? ''))) return next();
       throw new BadRequestException({
-        message: 'Request body is required (missing or non-object JSON body)',
+        message: 'BODY_REQUIRED: request body is required (missing or non-object JSON body)',
         error: {
           code: 'BODY_REQUIRED',
           message: '请求体缺失：该端点要求JSON请求体（details.path指示body域）',

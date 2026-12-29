@@ -243,6 +243,8 @@ describe('XssGuardMiddleware (模式A reject, write-body scope)', () => {
       } catch (e) {
         const resp = (e as BadRequestException).getResponse() as any;
         expect(resp.error.code).toBe('BODY_REQUIRED');
+        // P2-5 (QA观察项③): 可见文案携带code前缀，与错误码描述口径一致
+        expect(resp.message).toContain('BODY_REQUIRED:');
         expect(resp.error.details.path).toBe('body');
       }
     };

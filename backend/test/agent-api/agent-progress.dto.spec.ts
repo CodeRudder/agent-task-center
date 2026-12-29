@@ -48,6 +48,28 @@ describe('agent平面 progress DTO contract (PATCH /agent/tasks/:id/progress)', 
     await expect(transformBody({ progress: '50' }, UpdateProgressDto)).rejects.toThrow(BadRequestException);
   });
 
+  // P2-5 (QA观察项①): agent平面与主平面口径对齐——null/缺省文案必须携带PROGRESS_REQUIRED
+  // （结构化文案在getResponse().message数组，catch-and-inspect同主平面spec）
+  const expectProgressCodedCopy = async (payload: unknown) => {
+    await expect(transformBody(payload, UpdateProgressDto)).rejects.toThrow(BadRequestException);
+    try {
+      await transformBody(payload, UpdateProgressDto);
+    } catch (e) {
+      const resp = (e as BadRequestException).getResponse() as any;
+      const msgs: string[] = Array.isArray(resp.message) ? resp.message : [resp.message];
+      expect(msgs.some((m) => m.includes('PROGRESS_REQUIRED'))).toBe(true);
+      for (const m of msgs) expect(m).toMatch(/^(PROGRESS_REQUIRED|PROGRESS_RANGE):/);
+    }
+  };
+
+  it('should_reject_progress_null_with_progress_required_copy_on_agent_plane', async () => {
+    await expectProgressCodedCopy({ progress: null });
+  });
+
+  it('should_reject_progress_absent_with_progress_required_copy_on_agent_plane', async () => {
+    await expectProgressCodedCopy({});
+  });
+
   it('should_reject_missing_progress_on_agent_plane', async () => {
     await expect(transformBody({}, UpdateProgressDto)).rejects.toThrow(BadRequestException);
   });

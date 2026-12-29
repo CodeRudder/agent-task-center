@@ -73,9 +73,12 @@ export class CreateAgentTaskDto {
 
 export class UpdateProgressDto {
   @ApiProperty({ minimum: 0, maximum: 100, example: 60 })
-  @IsInt()
-  @Min(0)
-  @Max(100)
+  // P2-5 (QA观察项①, 2026-12-30): 同主平面task.dto.ts UpdateProgressDto——全decorator
+  // 带code文案（@ValidateIf属性级门控限制见主平面注记），两平面口径对齐。
+  @IsDefined({ message: 'PROGRESS_REQUIRED: progress must not be null or missing' })
+  @IsInt({ message: 'PROGRESS_REQUIRED: progress must be an integer (0-100)' })
+  @Min(0, { message: 'PROGRESS_RANGE: progress must be >= 0' })
+  @Max(100, { message: 'PROGRESS_RANGE: progress must be <= 100' })
   progress: number;
 
   @ApiPropertyOptional({ example: 'Completed backend implementation' })

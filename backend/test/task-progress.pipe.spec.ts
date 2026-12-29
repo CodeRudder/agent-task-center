@@ -70,4 +70,27 @@ describe('P2 progress pipeline (ValidationPipe semantics mirror of main.ts)', ()
       await expect(transformBody({ progress: bad }, UpdateProgressDto)).rejects.toThrow(BadRequestException);
     }
   });
+
+  // P2-5 (QA观察项①): PATCH /tasks/:id/progress null/缺省 -> 文案必须携带PROGRESS_REQUIRED口径
+  // （ValidationPipe把结构化文案放getResponse().message数组，不在error.message上）
+  const expectProgressCodedCopy = async (payload: unknown) => {
+    await expect(transformBody(payload, UpdateProgressDto)).rejects.toThrow(BadRequestException);
+    try {
+      await transformBody(payload, UpdateProgressDto);
+    } catch (e) {
+      const resp = (e as BadRequestException).getResponse() as any;
+      const msgs: string[] = Array.isArray(resp.message) ? resp.message : [resp.message];
+      expect(msgs.some((m) => m.includes('PROGRESS_REQUIRED'))).toBe(true);
+      // 口径统一: 不得再出现裸默认文案（如 "progress must be an integer number"）
+      for (const m of msgs) expect(m).toMatch(/^(PROGRESS_REQUIRED|PROGRESS_RANGE):/);
+    }
+  };
+
+  it('should_reject_progress_null_with_progress_required_copy_on_update_progress', async () => {
+    await expectProgressCodedCopy({ progress: null });
+  });
+
+  it('should_reject_progress_absent_with_progress_required_copy_on_update_progress', async () => {
+    await expectProgressCodedCopy({});
+  });
 });
