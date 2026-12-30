@@ -125,7 +125,7 @@ export class AgentTasksController {
   @Post(':id/start')
   @RequirePermissions('task:update')
   @ApiOperation({ summary: 'Agent开始任务' })
-  @ApiResponse({ status: 200, description: '任务已开始' })
+  @ApiResponse({ status: 201, description: '任务已开始' })
   @ApiResponse({ status: 401, description: '未授权' })
   @ApiResponse({ status: 403, description: '只能开始自己的任务' })
   async startTask(
@@ -154,7 +154,7 @@ export class AgentTasksController {
   @Post(':id/complete')
   @RequirePermissions('task:update')
   @ApiOperation({ summary: 'Agent完成任务' })
-  @ApiResponse({ status: 200, description: '任务已完成' })
+  @ApiResponse({ status: 201, description: '任务已完成' })
   @ApiResponse({ status: 401, description: '未授权' })
   @ApiResponse({ status: 403, description: '只能完成自己的任务' })
   async completeTask(

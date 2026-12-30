@@ -11,6 +11,7 @@ import { BadRequestException,
   Query,
   ParseUUIDPipe,
 } from "@nestjs/common";
+import { resolvePagination } from '../../common/utils/pagination.util';
 import {
   ApiTags,
   ApiBearerAuth,
@@ -80,7 +81,7 @@ export class TaskController {
   @ApiQuery({ name: 'sortOrder', required: false, description: 'Sort order: ASC, DESC (default: DESC)' })
   async findIncremental(
     @Query('since') since?: string,
-    @Query('limit') limit?: number,
+    @Query('limit') limit?: string, // D-PG-1同型根治: string型防全局pipe对缺省number型@Query注入NaN（遗留池"incremental limit同型"，实证: 无参limit被注入NaN→恒400不default）
     @Query('status') status?: TaskStatus,
     @Query('priority') priority?: string,
     @Query('assigneeId') assigneeId?: string,
@@ -88,6 +89,7 @@ export class TaskController {
     @Query('sortOrder') sortOrder?: 'ASC' | 'DESC',
   ): Promise<{ data: Task[]; hasMore: boolean; nextCursor: string | null }> {
     // BUG-V106-05 same-domain closure: negative/non-int limit previously hit skip/take -> 500
+    // D-PG-1同型: absent -> undefined -> default 20; 显式空串/垃圾/NaN恒400不default（区分度保住）
     const parsedLimit = limit === undefined ? 20 : Number(limit);
     if (!Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > 100) {
       throw new BadRequestException('limit must be an integer between 1 and 100');
@@ -198,14 +200,12 @@ export class TaskController {
   @ApiQuery({ name: "pageSize", required: false, type: Number })
   async getTaskComments(
     @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
-    @Query("page") page?: number,
-    @Query("pageSize") pageSize?: number,
+    @Query("page") page: string = "1", // D-PG-1: string型+显式默认（对齐/comments/task/:id已证模式, QA R1 18e08f8c）
+    @Query("pageSize") pageSize: string = "20",
   ): Promise<{ total: number; page: number; pageSize: number; comments: any[] }> {
-    return this.commentService.findByTaskId(
-      id,
-      page ? Number(page) : 1,
-      pageSize ? Number(pageSize) : 20,
-    );
+    // v1.0.21 C4: compat端点守卫化（原裸Number无上限=无界take）——C2钳制口径
+    const { page: p, pageSize: ps } = resolvePagination(page, pageSize);
+    return this.commentService.findByTaskId(id, p, ps);
   }
 
   @Get(":id/history")
@@ -214,15 +214,13 @@ export class TaskController {
   @ApiQuery({ name: "limit", required: false, type: Number })
   async getTaskHistory(
     @Param("id", new ParseUUIDPipe({ version: "4" })) id: string,
-    @Query("page") page?: number,
-    @Query("limit") limit?: number,
+    @Query("page") page: string = "1", // D-PG-1: 同上
+    @Query("limit") limit: string = "20",
   ): Promise<any> {
     // 返回状态历史作为任务历史
-    return this.taskService.getStatusHistories(
-      id,
-      page || 1,
-      limit || 20,
-    );
+    // v1.0.21 C4: compat端点守卫化（C2钳制口径）
+    const { page: p, pageSize: ps } = resolvePagination(page, limit);
+    return this.taskService.getStatusHistories(id, p, ps);
   }
 
   @Delete(":id")

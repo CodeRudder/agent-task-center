@@ -37,7 +37,22 @@ export class UserService {
 
   async findAll(): Promise<User[]> {
     return this.userRepository.find({
-      select: ['id', 'email', 'displayName', 'role', 'createdAt'],
+      select: ['id', 'username', 'email', 'displayName', 'role', 'createdAt'],
+    });
+  }
+
+  /**
+   * v1.0.16 issue#3: mention选择器轻量端点数据源（kickoff终裁④/scope§1.1）
+   * - 仅登录态全员可用（控制器无@Roles，全局JwtAuthGuard把门）
+   * - isActive:true 过滤（三硬门§1.2.1：禁用账号不可被@）
+   * - 零PII：仅 id/username/displayName 三字段（AC-2红线，键集封闭由select保证）
+   * - 返回裸数组，由全局TransformInterceptor统一信封（与GET /users行为全等）
+   */
+  async findMentions(): Promise<Array<Pick<User, 'id' | 'username' | 'displayName'>>> {
+    return this.userRepository.find({
+      select: ['id', 'username', 'displayName'],
+      where: { isActive: true },
+      order: { username: 'ASC' },
     });
   }
 

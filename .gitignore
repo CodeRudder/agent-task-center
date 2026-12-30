@@ -53,3 +53,9 @@ dist/
 # guard: never track node_modules (symlink or dir) — incident 2026-12-01
 backend/node_modules
 node_modules
+
+# ops migration-window backups (runtime artifacts, kept on host per rollback SOP §6)
+docker/backups/
+
+# ops PROD env (secrets外置,retired容器提取,v1.0.21 P窗)
+docker/prod.env

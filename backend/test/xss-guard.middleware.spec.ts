@@ -93,6 +93,23 @@ describe('XssGuardMiddleware (模式A reject, write-body scope)', () => {
       req.body = { tags: ['safe', '<script>x</script>'] };
       expectReject('body.tags[1]');
     });
+    // v1.2 precision regression: partial/unclosed tags must still reject
+    it('should_400_on_unclosed_open_script_tag (v1.2 部分标签)', () => {
+      req.body = { title: '<script src=//evil' };
+      expectReject('body.title');
+    });
+    it('should_400_on_unclosed_closing_script_tag (v1.2 部分标签)', () => {
+      req.body = { title: '</script' };
+      expectReject('body.title');
+    });
+    it('should_400_on_svg_onload_shorthand (v1.2 部分标签)', () => {
+      req.body = { title: '<svg/onload=alert(1)>' };
+      expectReject('body.title');
+    });
+    it('should_400_on_split_nested_script_tags (v1.2 拆分嵌套)', () => {
+      req.body = { title: '<scr<script>ipt>alert(1)</script>' };
+      expectReject('body.title');
+    });
   });
 
   describe('事件属性族', () => {
@@ -116,6 +133,19 @@ describe('XssGuardMiddleware (模式A reject, write-body scope)', () => {
         req.body = { title: payload };
         expectReject('body.title');
       }
+    });
+    // v1.2 precision regression: entity-obfuscated protocol payloads
+    it('should_400_on_entity_decoded_protocol_in_uri_attr (v1.2: &#x0A;解码后命中属性上下文)', () => {
+      req.body = { title: '<a href="jav&#x0A;ascript:alert(1)">x</a>' };
+      expectReject('body.title');
+    });
+    it('should_400_on_colon_entity_at_scheme_position (v1.2: &colon;不解码,字面命中scheme位)', () => {
+      req.body = { title: 'javascript&colon;alert(1)' };
+      expectReject('body.title');
+    });
+    it('should_400_on_colon_entity_in_uri_attr (v1.2 hardening注记1: &colon;字面命中属性上下文)', () => {
+      req.body = { title: '<a href="javascript&colon;alert(1)">x</a>' };
+      expectReject('body.title');
     });
     it('should_400_on_data_text_html_uri', () => {
       req.body = { title: 'data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==' };
@@ -210,6 +240,25 @@ describe('XssGuardMiddleware (模式A reject, write-body scope)', () => {
       req.body = { description: '正则 expression (see docs chapter 3)' };
       expectPass();
     });
+    // v1.2 precision regression: script_protocol_uri 精确化后 prose 必须放行
+    it('should_pass_prose_title_javascript_the_definitive_guide (v1.2核心验收: prose误伤解除)', () => {
+      req.body = { title: 'JavaScript: The Definitive Guide' };
+      expectPass();
+      expect(req.body.title).toBe('JavaScript: The Definitive Guide'); // never rewritten
+    });
+    it('should_pass_chinese_prose_mentioning_vbscript_and_javascript (v1.2: 无scheme位)', () => {
+      req.body = { title: 'vbscript 与 javascript 对比笔记' };
+      expectPass();
+    });
+    it('should_pass_url_query_form_javascript_in_nested_body (v1.2: URL参数形态非URI属性上下文)', () => {
+      req.body = { meta: { refer: 'https://example.com/?q=javascript:docs' } };
+      expectPass();
+    });
+    it('should_pass_prose_with_colon_entity_literal (v1.2 hardening注记1: &colon;无scheme位无属性上下文,prose透传)', () => {
+      req.body = { title: 'notes&colon; review draft' };
+      expectPass();
+      expect(req.body.title).toBe('notes&colon; review draft'); // never rewritten
+    });
 
     it('should_pass_GET_request_even_with_payload_in_query (只拦写body)', () => {
       req.method = 'GET';
@@ -232,8 +281,6 @@ describe('XssGuardMiddleware (模式A reject, write-body scope)', () => {
       expectPass();
     });
   });
-  // ============ BUG-2026-12-08-01: 空body 400拒收（非500）+ bodyless白名单 ============
-
   describe('BODY_REQUIRED gate (write methods, missing body -> 400 not 500)', () => {
     const expectBodyRequired = () => {
       expect(() => run()).toThrow(BadRequestException);

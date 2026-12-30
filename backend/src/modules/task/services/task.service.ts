@@ -100,8 +100,9 @@ export class TaskService {
     page?: number;
     pageSize?: number;
     since?: string; // Phase 1: 增量查询 - 只返回指定时间后更新的任务
-  }): Promise<{ items: Task[]; total: number }> {
-    const { status, priority, assigneeId, search, page = 1, pageSize = 10, since } = options;
+  }): Promise<{ items: Task[]; total: number; page: number; pageSize: number }> {
+    // v1.0.21 C1: 默认pageSize 10→20（统一契约, 预研简报51214459）; 响应回显page/pageSize（NPF-PG-1）
+    const { status, priority, assigneeId, search, page = 1, pageSize = 20, since } = options;
 
     const queryBuilder = this.taskRepository
       .createQueryBuilder("task")
@@ -151,7 +152,7 @@ export class TaskService {
       if (item.assignee) item.assignee = toUserSummary(item.assignee) as any;
     }
 
-    return { items, total };
+    return { items, total, page, pageSize };
   }
 
   async findOne(id: string): Promise<Task> {

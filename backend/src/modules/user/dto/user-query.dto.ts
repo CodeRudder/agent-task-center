@@ -1,5 +1,6 @@
-import { IsOptional, IsInt, Min, Max, IsString, IsIn } from 'class-validator';
+import { IsOptional, IsInt, Min, IsString, IsIn } from 'class-validator';
 import { Type } from 'class-transformer';
+import { ClampPageTransform, ClampPageSizeTransform } from '../../../common/utils/pagination.util';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 
 export class UserQueryDto {
@@ -8,10 +9,11 @@ export class UserQueryDto {
     default: 1,
     minimum: 1,
   })
+  // v1.0.21 C2: page<1钳1（原@Min拒绝）; 非整数→400
   @IsOptional()
   @Type(() => Number)
+  @ClampPageTransform()
   @IsInt({ message: '页码必须是整数' })
-  @Min(1, { message: '页码最小为1' })
   page?: number = 1;
 
   @ApiPropertyOptional({
@@ -20,11 +22,12 @@ export class UserQueryDto {
     minimum: 1,
     maximum: 100,
   })
+  // v1.0.21 C2: >100钳100（原@Max拒绝）; <1/非整数→400
   @IsOptional()
   @Type(() => Number)
+  @ClampPageSizeTransform()
   @IsInt({ message: '每页数量必须是整数' })
   @Min(1, { message: '每页数量最小为1' })
-  @Max(100, { message: '每页数量最大为100' })
   pageSize?: number = 20;
 
   @ApiPropertyOptional({

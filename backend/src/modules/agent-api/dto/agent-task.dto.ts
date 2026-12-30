@@ -15,6 +15,7 @@ import {
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { TaskStatus, TaskPriority } from '../../task/entities/task.entity';
 import { Type } from 'class-transformer';
+import { ClampPageTransform, ClampPageSizeTransform } from '../../../common/utils/pagination.util';
 
 export class CreateAgentTaskDto {
   @ApiProperty({ example: 'Implement user authentication' })
@@ -117,15 +118,15 @@ export class QueryAgentTasksDto {
   @ApiPropertyOptional({ minimum: 1, default: 1 })
   @IsOptional()
   @Type(() => Number)
+  @ClampPageTransform()
   @IsInt()
-  @Min(1)
   page?: number;
 
   @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 20 })
   @IsOptional()
   @Type(() => Number)
+  @ClampPageSizeTransform()
   @IsInt()
   @Min(1)
-  @Max(100)
   pageSize?: number;
 }

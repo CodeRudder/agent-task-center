@@ -23,4 +23,15 @@ export class UserController {
   async findAll(): Promise<User[]> {
     return this.userService.findAll();
   }
+
+  /**
+   * v1.0.16 issue#3 mentions轻量端点（kickoff终裁④，scope§1.1）
+   * - 登录态全员可用：仅全局JwtAuthGuard，无@Roles（P0审计门GET /users策略不变，§1.1b防修A阔B）
+   * - 响应裸数组经全局信封：data=MentionCandidate[]（id/username/displayName零PII，AC-2）
+   * - isActive过滤在service层（三硬门§1.2.1）
+   */
+  @Get('mentions')
+  async findMentions(): Promise<Array<Pick<User, 'id' | 'username' | 'displayName'>>> {
+    return this.userService.findMentions();
+  }
 }

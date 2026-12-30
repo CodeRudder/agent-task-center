@@ -1,4 +1,5 @@
 import { Type } from 'class-transformer';
+import { ClampPageTransform, ClampPageSizeTransform } from '../../../common/utils/pagination.util';
 import { IsEnum, IsInt, IsOptional, IsString, IsUUID, Max, Min } from "class-validator";
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import { TaskStatus } from "../entities/task.entity";
@@ -35,11 +36,11 @@ export class GetStatusHistoriesQuery {
     example: 1,
     default: 1,
   })
+  // v1.0.21 C2: page<1钳1; 非整数→400
   @IsOptional()
   @Type(() => Number)
+  @ClampPageTransform()
   @IsInt()
-  @Min(1)
-  @Max(100)
   page?: number;
 
   @ApiPropertyOptional({
@@ -47,11 +48,12 @@ export class GetStatusHistoriesQuery {
     example: 20,
     default: 20,
   })
+  // v1.0.21 C2: limit>100钳100; <1/非整数→400
   @IsOptional()
   @Type(() => Number)
+  @ClampPageSizeTransform()
   @IsInt()
   @Min(1)
-  @Max(100)
   limit?: number;
 }
 

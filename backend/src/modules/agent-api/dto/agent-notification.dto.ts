@@ -1,4 +1,5 @@
 import { Type, Transform } from 'class-transformer';
+import { ClampPageTransform, ClampPageSizeTransform } from '../../../common/utils/pagination.util';
 import {
   IsString,
   IsOptional,
@@ -33,16 +34,16 @@ export class QueryAgentNotificationsDto {
   @ApiPropertyOptional({ minimum: 1, default: 1 })
   @IsOptional()
   @Type(() => Number)
+  @ClampPageTransform()
   @IsInt()
-  @Min(1)
   page?: number;
 
   @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 20 })
   @IsOptional()
   @Type(() => Number)
+  @ClampPageSizeTransform()
   @IsInt()
   @Min(1)
-  @Max(100)
   pageSize?: number;
 }
 

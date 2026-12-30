@@ -1,4 +1,4 @@
-import { IsString, IsUUID, IsNotEmpty, IsOptional, IsArray, MaxLength } from 'class-validator';
+import { IsString, IsUUID, IsNotEmpty, IsOptional, IsArray, MaxLength, ArrayMaxSize } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateCommentDto {
@@ -20,7 +20,7 @@ export class CreateCommentDto {
 
   @ApiPropertyOptional({
     example: ['claw2-qa', 'dev1'],
-    description: '被@的用户username列表（FE契约；任一条目不存在→400 UNKNOWN_MENTION: <首名>，整条拒绝）',
+    description: '被@的用户username列表（FE契约；任一条目不存在→400 UNKNOWN_MENTION: <首名>，整条拒绝；v1.0.14 P1单一解析点契约：FE传username，服务层统一解析至users.id域）',
     type: [String]
   })
   @IsOptional()
@@ -30,8 +30,15 @@ export class CreateCommentDto {
   // v1.4-B1收口：architect批·候PM追认（2026-12-27终裁：MaxLength=100纵深防御，>100字符DTO即拒400）
   // 面B与面A同构（design v14-b1·§二）：同service路径同根断裂——mentions改username域
   // （service统一经userRepository解析，查无→400 UNKNOWN_MENTION）；上限100=users.username实列宽。
+  // v1.0.17 hotfix（PM代位）：mentions=username数组——原IsUUID校验与P1契约错配，
+  // FE e9bf4cf提交username在DTO层即400（must be a UUID），service层解析永远不可达。
+  // username格式约束交由服务层解析（查无→400 UNKNOWN_MENTION），DTO层仅保IsString。
+  // v13双线合一裁定（并集口径，语义同向username数组正典）：
+  //   @MaxLength(100,{each})=PROD线B1终裁（对齐users.username列宽，>100字符DTO即拒400）
+  //   @ArrayMaxSize(20)=TEST线architect批准案防滥用上限（与选择器现实规模匹配）
   @IsString({ each: true })
   @MaxLength(100, { each: true, message: 'mentions条目不得超过100字符（对齐users.username列宽）' })
+  @ArrayMaxSize(20)
   mentions?: string[];
 
   @ApiPropertyOptional({ 

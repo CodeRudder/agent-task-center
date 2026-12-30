@@ -58,7 +58,8 @@ describe('TaskService.findAll priority filter (BUG-V106-04)', () => {
   it('should_filter_by_priority_when_provided', async () => {
     const res = await service.findAll({ priority: TaskPriority.LOW });
     expect(qb.andWhere).toHaveBeenCalledWith('task.priority = :priority', { priority: 'low' });
-    expect(res).toEqual({ items: [{ id: 't1' }], total: 1 });
+    // v1.0.21 C1: findAll响应回显page/pageSize（NPF-PG-1）+默认pageSize 20
+    expect(res).toEqual({ items: [{ id: 't1' }], total: 1, page: 1, pageSize: 20 });
   });
 
   it('should_filter_by_priority_combined_with_status', async () => {

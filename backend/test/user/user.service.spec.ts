@@ -98,7 +98,8 @@ describe('UserService', () => {
       userRepo.find.mockResolvedValue([mkUser()]);
       const result = await svc.findAll();
       expect(userRepo.find).toHaveBeenCalledWith({
-        select: ['id', 'email', 'displayName', 'role', 'createdAt'],
+        // v13双线合一刷新：username入select为合并正典（v1.0.16 mentions选择器时代, findAll面向列表补username）
+        select: ['id', 'username', 'email', 'displayName', 'role', 'createdAt'],
       });
       expect(result).toHaveLength(1);
     });
