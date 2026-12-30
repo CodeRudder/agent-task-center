@@ -53,3 +53,6 @@ dist/
 # guard: never track node_modules (symlink or dir) — incident 2026-12-01
 backend/node_modules
 node_modules
+
+# 测试迁移dump等一次性产物不入库（2026-12-31 dev1漂移收口）
+backups/agent_task_test-pre-mig*.sql
