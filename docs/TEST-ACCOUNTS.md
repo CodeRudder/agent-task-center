@@ -12,6 +12,10 @@
 | DEV | http://localhost:3002（v1.0.0 旧栈） | — | postgres `:5432/agent_task_dev`（admin） | agent-task-dev |
 
 > ⚠️ 旧文档写 PROD=5100、DEV/TEST=3103，均已过期。以本表为准；端口变更须同步更新本文档。
+>
+> **2026-12-30 ops复核确认（PM裁定归档）**：3001=PROD、3102/3103=TEST、3002=DEV 口径不变。
+> 当前PROD运行镜像：agent-task-system:v1.2.0-p2-merged（digest a35d3f3f，=v1.1.3/p21-5a39668同bits，分支dev1/v14-b1-mentions-contract@5a39668，含P2-1 progress DTO+P2-2 xss-guard）。
+> ⚠️ 群内沟通禁用"TEST 3001"混称——所有3001变更按PROD变更纪律执行（DB=agent_task_prod@5434）。
 
 ---
 
