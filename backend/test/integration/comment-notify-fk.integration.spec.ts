@@ -43,6 +43,39 @@ describe('Comment notification FK chain (BUG-2026-12-04-02, v1.0.9.3)', () => {
     );
     await app.init();
 
+    // ===== T4 fail-fast（v1.3·方向b，release-notes-v1.3-final §三 D4）=====
+    // 前置依赖表存在性校验：取代"0行断言失败"成为第一现场——环境未就绪时
+    // 显式环境错误（而非深层0行/undefined断言误导排障方向）。
+    // spec依赖链表：users(auth注册/登录)/tasks/comments(通知触发链)/
+    // notifications(FK链断言)/agents(种子agent负例)。
+    const dsProbe = app.get(DataSource);
+    const REQUIRED_TABLES = ['users', 'tasks', 'comments', 'notifications', 'agents'];
+    const missing: string[] = [];
+    for (const table of REQUIRED_TABLES) {
+      const r: Array<{ reg: string | null }> = await dsProbe.query(
+        `SELECT to_regclass($1) AS reg`,
+        [`public.${table}`],
+      );
+      if (!r[0]?.reg) missing.push(table);
+    }
+    if (missing.length > 0) {
+      throw new Error(
+        `[T4 fail-fast] 依赖表缺失: ${missing.join(', ')}——环境未就绪，拒绝执行`,
+      );
+    }
+
+    // D1-b伴生不变式（案b零残留）：user_notification_preferences表必须不存在
+    // （案b已drop；若存在=环境残留旧结构，显式报错拒绝执行）
+    const residue: Array<{ reg: string | null }> = await dsProbe.query(
+      `SELECT to_regclass($1) AS reg`,
+      ['public.user_notification_preferences'],
+    );
+    if (residue[0]?.reg) {
+      throw new Error(
+        `[T4 fail-fast] 零残留不变式违反: user_notification_preferences表存在(${residue[0].reg})——案b已drop，环境残留，拒绝执行`,
+      );
+    }
+
     const mk = async (tag: string) => {
       const email = `fkx_${runId}_${tag}@sprint.local`;
       await request(app.getHttpServer())
